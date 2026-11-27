@@ -52,6 +52,25 @@
 //   dummy_helper_fn   - A stub index function (DUMMY_VECTOR -> REAL) registered
 //                       via make_index_function and
 //                       with_helper<DUMMY_HELPER_FN>().
+//
+//   dummy_index_rowref - The same no-op hooks as DUMMY_HNSW, but storing only
+//                        row references (HAS_ROW_REF), so it can index
+//                        built-in column types.
+//
+//   dummy_profile_rowref_varchar, dummy_profile_rowref_varbinary
+//                 - Default profiles binding dummy_index_rowref to the built-in
+//                   VARCHAR and VARBINARY types (for_builtin()). Each has a
+//                   helper (fn_id=1) returning the length in bytes of the key
+//                   value as the helper receives it: dummy_varchar_key_length
+//                   for utf8mb4 text, dummy_varbinary_key_length for bytes.
+//                   Each also has an ORDER function (fn_id=1) returning the
+//                   sum of the lengths of its two arguments:
+//                   dummy_varchar_length_sum, dummy_varbinary_length_sum.
+//
+//   dummy_rowref_key_length, dummy_rowref_key_length_sum - SQL VDFs (-> REAL)
+//                   returning what the last insert into a dummy_index_rowref
+//                   index got from the key length helper, and from the
+//                   profile function called with the key as both arguments.
 
 #include <villagesql/preview/index_builder.h>
 #include <villagesql/vsql.h>
@@ -60,6 +79,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string_view>
 
 using namespace vsql::preview_index_builder;
@@ -116,6 +136,32 @@ static bool dummy_insert(Ctx * /*ctx*/, const Index & /*index*/,
                          IndexScanKey::KeyPartData * /*pkey_columns*/,
                          IndexScanKey::KeyPartRef * /*key_ref*/, char * /*err*/,
                          uint32_t /*err_len*/) {
+  return false;
+}
+
+// fn_id of the key length helper in the dummy_index_rowref profiles.
+static constexpr uint32_t kKeyLengthHelper = 1;
+// fn_id of the length sum function in the dummy_index_rowref profiles.
+static constexpr uint32_t kLengthSumFunction = 1;
+
+// What the last dummy_index_rowref insert got from the key length helper.
+static std::mutex g_key_length_mutex;
+static double g_key_length = -1;
+static double g_key_length_sum = -1;
+
+static bool rowref_insert(Ctx * /*ctx*/, const Index &index,
+                          Segment::TrxRef /*trx_ref*/,
+                          IndexScanKey::KeyPartData *key_columns,
+                          IndexScanKey::KeyPartData * /*pkey_columns*/,
+                          IndexScanKey::KeyPartRef * /*key_ref*/,
+                          char * /*err*/, uint32_t /*err_len*/) {
+  double length = -1;
+  index.helper(0, kKeyLengthHelper, &length, key_columns[0]);
+  double sum = -1;
+  index.profile(0, kLengthSumFunction, &sum, key_columns[0], key_columns[0]);
+  std::lock_guard<std::mutex> guard(g_key_length_mutex);
+  g_key_length = length;
+  g_key_length_sum = sum;
   return false;
 }
 
@@ -201,6 +247,12 @@ static constexpr const char kDummyHNSW[] = "dummy_index_hnsw";
 static constexpr const char kDummyProfileL2[] = "dummy_profile_hnsw_l2";
 static constexpr const char kDummyProfileDesc[] = "dummy_profile_hnsw_desc";
 static constexpr const char kDummyProfileNone[] = "dummy_profile_hnsw_none";
+
+static constexpr const char kDummyRowRef[] = "dummy_index_rowref";
+static constexpr const char kDummyProfileRowRefVarchar[] =
+    "dummy_profile_rowref_varchar";
+static constexpr const char kDummyProfileRowRefVarbinary[] =
+    "dummy_profile_rowref_varbinary";
 
 static constexpr const char kDummyHNSWFunc1[] = "dummy_l2_distance";
 static constexpr const char kDummyHNSWFunc2[] = "dummy_helper_fn";
@@ -310,6 +362,37 @@ static constexpr auto DUMMY_HNSW_INDEX =
         .build();
 // clang-format on
 
+// The DUMMY_HNSW hooks with row references only, for built-in column types.
+// clang-format off
+static constexpr auto DUMMY_ROWREF_INDEX =
+    make_index_type<kDummyRowRef, DummyHNSWCtx>()
+        .lifecycle()
+            .create<&dummy_create>()
+            .load<&dummy_load>()
+            .drop<&dummy_drop>()
+
+        .dml()
+            .insert<&rowref_insert>()
+            .mark_delete<&dummy_mark_delete>()
+            .purge<&dummy_purge>()
+
+        .scan()
+            .begin<&dummy_begin>()
+            .position<&dummy_position>()
+            .fetch<&dummy_fetch>()
+            .validate<&dummy_validate>()
+            .save<&dummy_save>()
+            .restore<&dummy_restore>()
+            .end<&dummy_end>()
+
+        .global()
+            .capabilities(Index::Support::KNN)
+            .storage_props(Index::Storage::HAS_ROW_REF)
+            .options<DummyHNSWOptions, &dummy_parse_options>()
+
+        .build();
+// clang-format on
+
 // ============================================================================
 // Index function (stub)
 // ============================================================================
@@ -320,6 +403,53 @@ static void dummy_l2_distance_impl(vsql::CustomArg /*a*/, vsql::CustomArg /*b*/,
 
 static void dummy_helper_fn_impl(vsql::CustomArg /*a*/, vsql::RealResult out) {
   out.set(0.0);
+}
+
+static void dummy_varchar_key_length_impl(vsql::StringArg key,
+                                          vsql::RealResult out) {
+  if (key.is_null()) {
+    out.set_null();
+    return;
+  }
+  out.set(static_cast<double>(key.value().size()));
+}
+
+static void dummy_varbinary_key_length_impl(vsql::BinaryArg key,
+                                            vsql::RealResult out) {
+  if (key.is_null()) {
+    out.set_null();
+    return;
+  }
+  out.set(static_cast<double>(key.value().size()));
+}
+
+static void dummy_rowref_key_length_impl(vsql::RealResult out) {
+  std::lock_guard<std::mutex> guard(g_key_length_mutex);
+  out.set(g_key_length);
+}
+
+static void dummy_rowref_key_length_sum_impl(vsql::RealResult out) {
+  std::lock_guard<std::mutex> guard(g_key_length_mutex);
+  out.set(g_key_length_sum);
+}
+
+static void dummy_varchar_length_sum_impl(vsql::StringArg a, vsql::StringArg b,
+                                          vsql::RealResult out) {
+  if (a.is_null() || b.is_null()) {
+    out.set_null();
+    return;
+  }
+  out.set(static_cast<double>(a.value().size() + b.value().size()));
+}
+
+static void dummy_varbinary_length_sum_impl(vsql::BinaryArg a,
+                                            vsql::BinaryArg b,
+                                            vsql::RealResult out) {
+  if (a.is_null() || b.is_null()) {
+    out.set_null();
+    return;
+  }
+  out.set(static_cast<double>(a.value().size() + b.value().size()));
 }
 
 // DUMMY_L2_FN is a normal SQL VDF: it is registered as a callable SQL
@@ -338,6 +468,54 @@ static constexpr auto DUMMY_HELPER_FN =
     make_index_function<&dummy_helper_fn_impl>(kDummyHNSWFunc2)
         .returns(vsql::REAL)
         .param(DUMMY_VECTOR)
+        .deterministic()
+        .build();
+
+static constexpr auto DUMMY_VARCHAR_KEY_LENGTH_FN =
+    make_index_function<&dummy_varchar_key_length_impl>(
+        "dummy_varchar_key_length")
+        .returns(vsql::REAL)
+        .param(vsql::STRING)
+        .deterministic()
+        .build();
+
+static constexpr auto DUMMY_VARBINARY_KEY_LENGTH_FN =
+    make_index_function<&dummy_varbinary_key_length_impl>(
+        "dummy_varbinary_key_length")
+        .returns(vsql::REAL)
+        .param(vsql::BINARY)
+        .deterministic()
+        .build();
+
+static constexpr auto DUMMY_ROWREF_KEY_LENGTH_FN =
+    vsql::make_func<&dummy_rowref_key_length_impl>("dummy_rowref_key_length")
+        .returns(vsql::REAL)
+        .no_params()
+        .build();
+
+static constexpr auto DUMMY_ROWREF_KEY_LENGTH_SUM_FN =
+    vsql::make_func<&dummy_rowref_key_length_sum_impl>(
+        "dummy_rowref_key_length_sum")
+        .returns(vsql::REAL)
+        .no_params()
+        .build();
+
+// ORDER functions of the dummy_index_rowref profiles: SQL-visible, so they are
+// also registered with .func().
+static constexpr auto DUMMY_VARCHAR_LENGTH_SUM_FN =
+    vsql::make_func<&dummy_varchar_length_sum_impl>("dummy_varchar_length_sum")
+        .returns(vsql::REAL)
+        .param(vsql::STRING)
+        .param(vsql::STRING)
+        .deterministic()
+        .build();
+
+static constexpr auto DUMMY_VARBINARY_LENGTH_SUM_FN =
+    vsql::make_func<&dummy_varbinary_length_sum_impl>(
+        "dummy_varbinary_length_sum")
+        .returns(vsql::REAL)
+        .param(vsql::BINARY)
+        .param(vsql::BINARY)
         .deterministic()
         .build();
 
@@ -373,21 +551,49 @@ static const auto DUMMY_HNSW_NONE_PROFILE =
         .ordering(Index::Ordering::NONE)
         .build();
 
+static const auto DUMMY_ROWREF_VARCHAR_PROFILE =
+    make_index_profile(kDummyProfileRowRefVarchar)
+        .for_builtin(BuiltinType::VARCHAR)
+        .using_index(kDummyRowRef)
+        .with_function<DUMMY_VARCHAR_LENGTH_SUM_FN>(kLengthSumFunction,
+                                                    FunctionKind::Order)
+        .with_helper<DUMMY_VARCHAR_KEY_LENGTH_FN>(kKeyLengthHelper)
+        .ordering(Index::Ordering::ASC)
+        .default_for_type(true)
+        .build();
+
+static const auto DUMMY_ROWREF_VARBINARY_PROFILE =
+    make_index_profile(kDummyProfileRowRefVarbinary)
+        .for_builtin(BuiltinType::VARBINARY)
+        .using_index(kDummyRowRef)
+        .with_function<DUMMY_VARBINARY_LENGTH_SUM_FN>(kLengthSumFunction,
+                                                      FunctionKind::Order)
+        .with_helper<DUMMY_VARBINARY_KEY_LENGTH_FN>(kKeyLengthHelper)
+        .ordering(Index::Ordering::ASC)
+        .default_for_type(true)
+        .build();
+
 // ============================================================================
 // Extension entry point
 // ============================================================================
 
-static auto INDEX_TYPE =
-    vsql::preview_index_builder::IndexTypeCapability().index_type(
-        DUMMY_HNSW_INDEX);
+static auto INDEX_TYPE = vsql::preview_index_builder::IndexTypeCapability()
+                             .index_type(DUMMY_HNSW_INDEX)
+                             .index_type(DUMMY_ROWREF_INDEX);
 static auto INDEX_PROFILE =
     vsql::preview_index_builder::IndexProfileCapability()
         .index_profile(DUMMY_HNSW_L2_PROFILE)
         .index_profile(DUMMY_HNSW_DESC_PROFILE)
-        .index_profile(DUMMY_HNSW_NONE_PROFILE);
+        .index_profile(DUMMY_HNSW_NONE_PROFILE)
+        .index_profile(DUMMY_ROWREF_VARCHAR_PROFILE)
+        .index_profile(DUMMY_ROWREF_VARBINARY_PROFILE);
 
 VEF_GENERATE_ENTRY_POINTS(vsql::make_extension()
                               .func(DUMMY_L2_FN)
+                              .func(DUMMY_ROWREF_KEY_LENGTH_FN)
+                              .func(DUMMY_ROWREF_KEY_LENGTH_SUM_FN)
+                              .func(DUMMY_VARCHAR_LENGTH_SUM_FN)
+                              .func(DUMMY_VARBINARY_LENGTH_SUM_FN)
                               .with(INDEX_TYPE)
                               .with(INDEX_PROFILE)
                               .type(DUMMY_VECTOR))

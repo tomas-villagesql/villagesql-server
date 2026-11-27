@@ -153,11 +153,16 @@ typedef bool (*vef_index_col_data_to_ref_fn)(vef_index_ref_t index_ref,
 // It enumerates helper functions (e.g. distance, compare) each identified by a
 // uint32_t fn_id. This callback is the server's generic dispatcher for those
 // functions. key_pos is the 0-based index key column whose bound profile this
-// call dispatches fn_id through. The layouts of args (input array of nargs
-// elements) and result (output buffer) are defined by the specific function
-// registered at fn_id; the extension determines these conventions when it
-// registers the profile.
-// Profile functions are infallible.
+// call dispatches fn_id through.
+// args is an array of nargs pointers to vef_storage_col_data_t, each a value
+// of that key column's type (data is NULL for SQL NULL). The function receives
+// a custom type value as it is stored, a VARCHAR value as utf8mb4 text
+// (converted from the column's character set) and a VARBINARY value as its
+// bytes.
+// result points to a double, the function's REAL result, or 0 if it returns
+// NULL.
+// Profile functions are infallible: if one fails, the server logs the error
+// and the result is 0.
 typedef void (*vef_index_profile_fn)(vef_index_ref_t index_ref,
                                      uint32_t key_pos, uint32_t fn_id,
                                      const void *const *args, uint32_t nargs,
@@ -721,7 +726,8 @@ typedef struct {
 // One registered index profile entry.
 typedef struct {
   const char *name;
-  // Name of the custom type this profile applies to.
+  // Name of the custom type this profile applies to, or "mysql.<name>" for a
+  // built-in column type (e.g. "mysql.varchar").
   const char *type_name;
   // Name of the index type (vef_index_type_reg_t.name) that implements this
   // profile's storage.

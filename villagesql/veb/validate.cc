@@ -372,6 +372,11 @@ std::optional<ValidatedPreviewCapabilities> parse_preview_capabilities(
         return std::nullopt;
       }
 
+      // The type the bindings receive the indexed column's values as.
+      auto [type_ext, type_bare] = parse_qualified_name(profile.type_name);
+      const vef_type_id value_type = index_value_type(
+          extension_names_equal(type_ext, kBuiltinTypeExtension), type_bare);
+
       auto parse_bindings =
           [&](uint32_t count, const vef_index_profile_fn_binding_t *arr,
               const char *kind, bool is_helper,
@@ -433,6 +438,22 @@ std::optional<ValidatedPreviewCapabilities> parse_preview_capabilities(
                     error_out.c_str());
             return true;
           }
+          // The server passes a built-in column's values as STRING or
+          // BINARY, so the parameters must be declared as that type.
+          if (value_type != VEF_TYPE_CUSTOM) {
+            for (unsigned int p = 0; p < fn.signature.param_count; p++) {
+              if (fn.signature.params[p].id == value_type) continue;
+              error_out =
+                  std::string("index profile '") + profile.name + "': " + kind +
+                  " '" + fn.name + "' parameter " + std::to_string(p + 1) +
+                  " must be " +
+                  (value_type == VEF_TYPE_BINARY ? "BINARY" : "STRING") +
+                  " for type '" + profile.type_name + "'";
+              LogVSQL(ERROR_LEVEL, "Extension '%s': %s", extension_name.c_str(),
+                      error_out.c_str());
+              return true;
+            }
+          }
           // TODO(villagesql-indexing): Support RESTRICT profile functions.
           if (!is_helper && fn.kind == VEF_INDEX_PROFILE_FN_KIND_RESTRICT) {
             error_out = std::string("index profile '") + profile.name +
@@ -470,7 +491,6 @@ std::optional<ValidatedPreviewCapabilities> parse_preview_capabilities(
         return std::nullopt;
       }
 
-      auto [type_ext, type_bare] = parse_qualified_name(profile.type_name);
       TypeDescriptorKeyPrefix type_ref =
           type_ext.empty() ? TypeDescriptorKeyPrefix(type_bare)
                            : TypeDescriptorKeyPrefix(type_bare, type_ext);

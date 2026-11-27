@@ -1,0 +1,228 @@
+SET PERSIST vsql_allow_preview_extensions = ON;
+INSTALL EXTENSION vsql_index_test;
+# --- CREATE TABLE with an inline index on VARCHAR (default profile) ---
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64),
+INDEX idx_v (v) USING EXTENDED(dummy_index_rowref));
+SHOW CREATE TABLE t;
+Table	Create Table
+t	CREATE TABLE `t` (
+  `id` int NOT NULL,
+  `v` varchar(64) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_v` (`v` `vsql_index_test`.`dummy_profile_rowref_varchar`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+db_name	table_name	index_name	extension_name	extension_version	index_type_name	index_type_parameters
+test	t	idx_v	vsql_index_test	0.0.1	dummy_index_rowref	{}
+table_name	index_name	key_position	column_name	extension_name	extension_version	profile_name
+t	idx_v	0	v	vsql_index_test	0.0.1	dummy_profile_rowref_varchar
+DROP TABLE t;
+# --- CREATE INDEX on existing VARCHAR and VARBINARY columns ---
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64) CHARACTER SET latin1,
+b VARBINARY(64));
+CREATE INDEX idx_v ON t (v) USING EXTENDED(dummy_index_rowref);
+CREATE INDEX idx_b ON t (b) USING EXTENDED(vsql_index_test.dummy_index_rowref);
+SHOW CREATE TABLE t;
+Table	Create Table
+t	CREATE TABLE `t` (
+  `id` int NOT NULL,
+  `v` varchar(64) CHARACTER SET latin1 COLLATE latin1_swedish_ci DEFAULT NULL,
+  `b` varbinary(64) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_v` (`v` `vsql_index_test`.`dummy_profile_rowref_varchar`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`),
+  KEY `idx_b` (`b` `vsql_index_test`.`dummy_profile_rowref_varbinary`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+db_name	table_name	index_name	extension_name	extension_version	index_type_name	index_type_parameters
+test	t	idx_b	vsql_index_test	0.0.1	dummy_index_rowref	{}
+test	t	idx_v	vsql_index_test	0.0.1	dummy_index_rowref	{}
+table_name	index_name	key_position	column_name	extension_name	extension_version	profile_name
+t	idx_b	0	b	vsql_index_test	0.0.1	dummy_profile_rowref_varbinary
+t	idx_v	0	v	vsql_index_test	0.0.1	dummy_profile_rowref_varchar
+# --- Explicit profiles, unqualified and qualified ---
+DROP INDEX idx_v ON t;
+DROP INDEX idx_b ON t;
+CREATE INDEX idx_v ON t (v dummy_profile_rowref_varchar)
+USING EXTENDED(dummy_index_rowref);
+ALTER TABLE t ADD INDEX idx_b (b vsql_index_test.dummy_profile_rowref_varbinary)
+USING EXTENDED(dummy_index_rowref);
+SHOW CREATE TABLE t;
+Table	Create Table
+t	CREATE TABLE `t` (
+  `id` int NOT NULL,
+  `v` varchar(64) CHARACTER SET latin1 COLLATE latin1_swedish_ci DEFAULT NULL,
+  `b` varbinary(64) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_v` (`v` `vsql_index_test`.`dummy_profile_rowref_varchar`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`),
+  KEY `idx_b` (`b` `vsql_index_test`.`dummy_profile_rowref_varbinary`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+# --- Round trip of the rendered DDL ---
+DROP TABLE t;
+CREATE TABLE `t` (
+  `id` int NOT NULL,
+  `v` varchar(64) CHARACTER SET latin1 COLLATE latin1_swedish_ci DEFAULT NULL,
+  `b` varbinary(64) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_v` (`v` `vsql_index_test`.`dummy_profile_rowref_varchar`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`),
+  KEY `idx_b` (`b` `vsql_index_test`.`dummy_profile_rowref_varbinary`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+SHOW CREATE TABLE t;
+Table	Create Table
+t	CREATE TABLE `t` (
+  `id` int NOT NULL,
+  `v` varchar(64) CHARACTER SET latin1 COLLATE latin1_swedish_ci DEFAULT NULL,
+  `b` varbinary(64) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_v` (`v` `vsql_index_test`.`dummy_profile_rowref_varchar`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`),
+  KEY `idx_b` (`b` `vsql_index_test`.`dummy_profile_rowref_varbinary`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+db_name	table_name	index_name	extension_name	extension_version	index_type_name	index_type_parameters
+test	t	idx_b	vsql_index_test	0.0.1	dummy_index_rowref	{}
+test	t	idx_v	vsql_index_test	0.0.1	dummy_index_rowref	{}
+table_name	index_name	key_position	column_name	extension_name	extension_version	profile_name
+t	idx_b	0	b	vsql_index_test	0.0.1	dummy_profile_rowref_varbinary
+t	idx_v	0	v	vsql_index_test	0.0.1	dummy_profile_rowref_varchar
+DROP TABLE t;
+# --- ALTER TABLE: a column added or changed by the same statement ---
+CREATE TABLE t (id INT PRIMARY KEY, n INT);
+ALTER TABLE t ADD COLUMN v VARCHAR(64),
+ADD INDEX idx_v (v) USING EXTENDED(dummy_index_rowref);
+ALTER TABLE t MODIFY n VARBINARY(16),
+ADD INDEX idx_n (n) USING EXTENDED(dummy_index_rowref);
+SHOW CREATE TABLE t;
+Table	Create Table
+t	CREATE TABLE `t` (
+  `id` int NOT NULL,
+  `n` varbinary(16) DEFAULT NULL,
+  `v` varchar(64) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_v` (`v` `vsql_index_test`.`dummy_profile_rowref_varchar`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`),
+  KEY `idx_n` (`n` `vsql_index_test`.`dummy_profile_rowref_varbinary`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+db_name	table_name	index_name	extension_name	extension_version	index_type_name	index_type_parameters
+test	t	idx_n	vsql_index_test	0.0.1	dummy_index_rowref	{}
+test	t	idx_v	vsql_index_test	0.0.1	dummy_index_rowref	{}
+table_name	index_name	key_position	column_name	extension_name	extension_version	profile_name
+t	idx_n	0	n	vsql_index_test	0.0.1	dummy_profile_rowref_varbinary
+t	idx_v	0	v	vsql_index_test	0.0.1	dummy_profile_rowref_varchar
+# Changing the type of an indexed column: another VARCHAR keeps the
+# profile, any other type does not
+ALTER TABLE t MODIFY v VARCHAR(128);
+ALTER TABLE t MODIFY v VARBINARY(64);
+ERROR HY000: Column 'v' is not of type 'varchar' required by index profile 'dummy_profile_rowref_varchar'
+ALTER TABLE t MODIFY v INT;
+ERROR HY000: Column 'v' is not of type 'varchar' required by index profile 'dummy_profile_rowref_varchar'
+ALTER TABLE t MODIFY n VARCHAR(16);
+ERROR HY000: Column 'n' is not of type 'varbinary' required by index profile 'dummy_profile_rowref_varbinary'
+SHOW CREATE TABLE t;
+Table	Create Table
+t	CREATE TABLE `t` (
+  `id` int NOT NULL,
+  `n` varbinary(16) DEFAULT NULL,
+  `v` varchar(128) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_v` (`v` `vsql_index_test`.`dummy_profile_rowref_varchar`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`),
+  KEY `idx_n` (`n` `vsql_index_test`.`dummy_profile_rowref_varbinary`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+# A column changed away from VARCHAR by the same statement is not indexed
+ALTER TABLE t DROP INDEX idx_v, MODIFY v INT,
+ADD INDEX idx_v2 (v) USING EXTENDED(dummy_index_rowref);
+ERROR HY000: No default index profile found: column 'v' is not a custom type or a built-in type an index profile can name
+DROP TABLE t;
+# --- Columns no profile matches ---
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64), b VARBINARY(64),
+c CHAR(8), x TEXT, n INT, a dummy_type_vector);
+# VARCHAR column, VARBINARY profile
+CREATE INDEX idx ON t (v dummy_profile_rowref_varbinary)
+USING EXTENDED(dummy_index_rowref);
+ERROR HY000: Column 'v' is not of type 'varbinary' required by index profile 'dummy_profile_rowref_varbinary'
+# VARBINARY column, VARCHAR profile
+CREATE INDEX idx ON t (b dummy_profile_rowref_varchar)
+USING EXTENDED(dummy_index_rowref);
+ERROR HY000: Column 'b' is not of type 'varchar' required by index profile 'dummy_profile_rowref_varchar'
+# Custom type column, VARCHAR profile
+CREATE INDEX idx ON t (a dummy_profile_rowref_varchar)
+USING EXTENDED(dummy_index_rowref);
+ERROR HY000: Column 'a' is not of type 'varchar' required by index profile 'dummy_profile_rowref_varchar'
+# VARCHAR column, custom type profile
+CREATE INDEX idx ON t (v dummy_profile_hnsw_l2)
+USING EXTENDED(dummy_index_hnsw);
+ERROR HY000: Column 'v' is not of type 'dummy_type_vector' (extension 'vsql_index_test') required by index profile 'dummy_profile_hnsw_l2'
+# Built-in types no profile is declared for
+CREATE INDEX idx ON t (c) USING EXTENDED(dummy_index_rowref);
+ERROR HY000: No default index profile found: column 'c' is not a custom type or a built-in type an index profile can name
+CREATE INDEX idx ON t (n) USING EXTENDED(dummy_index_rowref);
+ERROR HY000: No default index profile found: column 'n' is not a custom type or a built-in type an index profile can name
+CREATE INDEX idx ON t (x(10)) USING EXTENDED(dummy_index_rowref);
+ERROR HY000: No default index profile found: column 'x' is not a custom type or a built-in type an index profile can name
+# An index type without a VARCHAR profile
+CREATE INDEX idx ON t (v) USING EXTENDED(dummy_index_hnsw);
+ERROR HY000: No default index profile found for type 'varchar' with index type 'dummy_index_hnsw' (extension 'vsql_index_test')
+db_name	table_name	index_name	extension_name	extension_version	index_type_name	index_type_parameters
+table_name	index_name	key_position	column_name	extension_name	extension_version	profile_name
+DROP TABLE t;
+# --- A profile function and helper on VARCHAR and VARBINARY keys ---
+# For the last insert: dummy_rowref_key_length() is the length in bytes of
+# the key the key length helper got, dummy_rowref_key_length_sum() the sum
+# the profile function returned for the key passed as both arguments.
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64) CHARACTER SET latin1,
+INDEX idx_v (v) USING EXTENDED(dummy_index_rowref));
+# latin1 61E9 reaches the helper as utf8mb4 61C3A9
+INSERT INTO t VALUES (1, _latin1 0x61E9);
+SELECT dummy_rowref_key_length(), dummy_rowref_key_length_sum();
+dummy_rowref_key_length()	dummy_rowref_key_length_sum()
+3	6
+UPDATE t SET v = 'xy' WHERE id = 1;
+SELECT dummy_rowref_key_length(), dummy_rowref_key_length_sum();
+dummy_rowref_key_length()	dummy_rowref_key_length_sum()
+2	4
+DROP TABLE t;
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64) CHARACTER SET utf8mb4,
+INDEX idx_v (v) USING EXTENDED(dummy_index_rowref));
+INSERT INTO t VALUES (1, _utf8mb4 0x61F09F9880);
+SELECT dummy_rowref_key_length(), dummy_rowref_key_length_sum();
+dummy_rowref_key_length()	dummy_rowref_key_length_sum()
+5	10
+DROP TABLE t;
+CREATE TABLE t (id INT PRIMARY KEY, b VARBINARY(64),
+INDEX idx_b (b) USING EXTENDED(dummy_index_rowref));
+INSERT INTO t VALUES (1, 0x00FF10);
+SELECT dummy_rowref_key_length(), dummy_rowref_key_length_sum();
+dummy_rowref_key_length()	dummy_rowref_key_length_sum()
+3	6
+DROP TABLE t;
+# --- DML on the indexed table, and a restart ---
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64), b VARBINARY(64),
+INDEX idx_v (v) USING EXTENDED(dummy_index_rowref),
+INDEX idx_b (b) USING EXTENDED(dummy_index_rowref));
+INSERT INTO t VALUES (1, 'one', 0x01), (2, 'two', 0x02), (3, NULL, NULL);
+UPDATE t SET v = 'TWO', b = 0x0202 WHERE id = 2;
+DELETE FROM t WHERE id = 1;
+SELECT id, v, HEX(b) FROM t ORDER BY id;
+id	v	HEX(b)
+2	TWO	0202
+3	NULL	NULL
+# restart
+INSERT INTO t VALUES (4, 'four', 0x04);
+SELECT id, v, HEX(b) FROM t ORDER BY id;
+id	v	HEX(b)
+2	TWO	0202
+3	NULL	NULL
+4	four	04
+SHOW CREATE TABLE t;
+Table	Create Table
+t	CREATE TABLE `t` (
+  `id` int NOT NULL,
+  `v` varchar(64) DEFAULT NULL,
+  `b` varbinary(64) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_v` (`v` `vsql_index_test`.`dummy_profile_rowref_varchar`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`),
+  KEY `idx_b` (`b` `vsql_index_test`.`dummy_profile_rowref_varbinary`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+DROP TABLE t;
+db_name	table_name	index_name	extension_name	extension_version	index_type_name	index_type_parameters
+table_name	index_name	key_position	column_name	extension_name	extension_version	profile_name
+# --- The extension name for built-in types is reserved ---
+INSTALL EXTENSION mysql;
+ERROR HY000: Extension name 'mysql' is reserved
+UNINSTALL EXTENSION vsql_index_test;
+SET PERSIST vsql_allow_preview_extensions = OFF;
+RESET PERSIST vsql_allow_preview_extensions;

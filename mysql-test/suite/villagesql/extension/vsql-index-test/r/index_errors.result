@@ -24,7 +24,7 @@ CREATE INDEX idx ON t (a vsql_index_test.no_such_profile) USING EXTENDED(dummy_i
 ERROR HY000: Unknown index profile 'no_such_profile'
 # --- Non-custom column: no default profile ---
 CREATE INDEX idx ON t (id) USING EXTENDED(dummy_index_hnsw);
-ERROR HY000: No default index profile found: column 'id' is not a custom type
+ERROR HY000: No default index profile found: column 'id' is not a custom type or a built-in type an index profile can name
 # --- Explicit profile for wrong column type ---
 CREATE INDEX idx ON t (id dummy_profile_hnsw_l2) USING EXTENDED(dummy_index_hnsw);
 ERROR HY000: Column 'id' is not of type 'dummy_type_vector' (extension 'vsql_index_test') required by index profile 'dummy_profile_hnsw_l2'

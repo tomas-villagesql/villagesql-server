@@ -28,6 +28,8 @@
 #include <vector>
 
 #include "custom_column.h"
+#include "my_sys.h"
+#include "mysql/strings/m_ctype.h"
 #include "sql/dd/types/index.h"
 #include "sql/dd/types/table.h"
 #include "sql/handler.h"
@@ -35,6 +37,7 @@
 #include "storage/innobase/handler/ha_innodb.h"
 #include "storage/innobase/include/btr0pcur.h"
 #include "storage/innobase/include/data0data.h"
+#include "storage/innobase/include/data0type.h"
 #include "storage/innobase/include/dict0dd.h"
 #include "storage/innobase/include/dict0dict.h"
 #include "storage/innobase/include/dict0mem.h"
@@ -104,28 +107,69 @@ static const vef_index_profile_fn_binding_t *find_fn_binding(
   return nullptr;
 }
 
-static void fill_custom_invalue(const vef_storage_col_data_t &col_data,
-                                const TypeContext *tc, vef_invalue_t &v) {
-  v.type = VEF_TYPE_CUSTOM;
+// Returns true if text in cs is valid utf8mb4 as it is.
+static bool is_utf8mb4_text(const CHARSET_INFO *cs) {
+  return my_charset_same(cs, &my_charset_utf8mb4_bin) ||
+         my_charset_same(cs, &my_charset_utf8mb3_bin) ||
+         (cs->state & MY_CS_PUREASCII) != 0;
+}
+
+// Fills v with a value of the key column col, as the type type: a custom type
+// value as it is stored, VARCHAR text in utf8mb4 (converted into conv if the
+// column has another character set), VARBINARY bytes as they are.
+static void fill_invalue(const vef_storage_col_data_t &col_data,
+                         const dict_col_t *col, vef_type_id type,
+                         std::string *conv, vef_invalue_t &v) {
+  v.type = type;
   v.is_null = col_data.data == nullptr;
-  v.bin_value = col_data.data;
-  v.bin_len = col_data.length;
-  if (tc != nullptr) {
-    const TypeParameters &params = tc->parameters();
-    v.type_params = {params.count(), params.key_data(), params.value_data()};
-  } else {
-    v.type_params = {0, nullptr, nullptr};
+  switch (type) {
+    case VEF_TYPE_STRING: {
+      const char *str = reinterpret_cast<const char *>(col_data.data);
+      size_t len = col_data.length;
+      const CHARSET_INFO *cs = get_charset(
+          static_cast<uint>(dtype_get_charset_coll(col->prtype)), MYF(0));
+      if (!v.is_null && cs != nullptr && !is_utf8mb4_text(cs)) {
+        conv->resize(len / cs->mbminlen * my_charset_utf8mb4_bin.mbmaxlen);
+        uint errors = 0;
+        len = my_convert(conv->data(), conv->size(), &my_charset_utf8mb4_bin,
+                         str, len, cs, &errors);
+        str = conv->data();
+      }
+      v.str_value = str;
+      v.str_len = len;
+      break;
+    }
+    case VEF_TYPE_BINARY:
+      v.binary_value = col_data.data;
+      v.binary_len = col_data.length;
+      break;
+    default: {
+      ut_a(type == VEF_TYPE_CUSTOM);
+      v.bin_value = col_data.data;
+      v.bin_len = col_data.length;
+      const TypeContext *tc = col->custom_column->type_context();
+      if (tc != nullptr) {
+        const TypeParameters &params = tc->parameters();
+        v.type_params = {params.count(), params.key_data(),
+                         params.value_data()};
+      } else {
+        v.type_params = {0, nullptr, nullptr};
+      }
+      break;
+    }
   }
 }
 
-static bool call_vdf(const vef_index_profile_fn_binding_t &binding,
-                     const TypeContext *tc, const void *const *args,
-                     uint32_t nargs, vef_vdf_result_t *vdf_result) {
+static void call_vdf(const vef_index_profile_fn_binding_t &binding,
+                     const dict_col_t *col, vef_type_id arg_type,
+                     const void *const *args, uint32_t nargs,
+                     vef_vdf_result_t *vdf_result) {
   std::array<vef_invalue_t, MAX_PROFILE_FN_ARGS> invalues{};
   std::array<vef_invalue_t *, MAX_PROFILE_FN_ARGS> invalue_ptrs{};
+  std::array<std::string, MAX_PROFILE_FN_ARGS> conv;
   for (uint32_t i = 0; i < nargs; i++) {
     const auto *col_data = static_cast<const vef_storage_col_data_t *>(args[i]);
-    fill_custom_invalue(*col_data, tc, invalues[i]);
+    fill_invalue(*col_data, col, arg_type, &conv[i], invalues[i]);
     invalue_ptrs[i] = &invalues[i];
   }
 
@@ -137,10 +181,10 @@ static bool call_vdf(const vef_index_profile_fn_binding_t &binding,
   vdf_args.values = invalue_ptrs.data();
 
   binding.vdf(&ctx, &vdf_args, vdf_result);
-  return vdf_result->type == VEF_RESULT_VALUE;
 }
 
 static void call_profile_binding(const dict_index_t *index, uint32_t key_pos,
+                                 const IndexProfileDescriptor &profile,
                                  const vef_index_profile_fn_binding_t &binding,
                                  const void *const *args, uint32_t nargs,
                                  void *result) {
@@ -153,9 +197,8 @@ static void call_profile_binding(const dict_index_t *index, uint32_t key_pos,
   ut_a(binding.signature.return_type.id == VEF_TYPE_REAL);
 
   const dict_col_t *col = index->get_field(key_pos)->col;
-  ut_a(col->custom_column != nullptr);
-
-  const TypeContext *tc = col->custom_column->type_context();
+  const vef_type_id arg_type = profile.value_type();
+  ut_a((arg_type == VEF_TYPE_CUSTOM) == (col->custom_column != nullptr));
 
   char error_msg[Custom_index::ERROR_MSG_SIZE] = {};
   vef_vdf_result_t vdf_result{};
@@ -166,14 +209,16 @@ static void call_profile_binding(const dict_index_t *index, uint32_t key_pos,
   // equivalent check, but every binding that reaches here came from an
   // extension the server already accepted at load time.
   ut_a(binding.protocol <= veb::vef_server_protocol_version);
-  bool ok = call_vdf(binding, tc, args, nargs, &vdf_result);
-  if (!ok) {
+  call_vdf(binding, col, arg_type, args, nargs, &vdf_result);
+  if (vdf_result.type == VEF_RESULT_WARNING ||
+      vdf_result.type == VEF_RESULT_ERROR) {
     error_msg[sizeof(error_msg) - 1] = '\0';
     ib::error(ER_VILLAGESQL_GENERIC_MESSAGE)
         << "Custom index function '" << binding.name
         << "' failed: " << error_msg;
   }
-  *static_cast<double *>(result) = vdf_result.real_value;
+  *static_cast<double *>(result) =
+      vdf_result.type == VEF_RESULT_VALUE ? vdf_result.real_value : 0.0;
 }
 
 static void dispatch_profile_call(
@@ -188,7 +233,7 @@ static void dispatch_profile_call(
   const vef_index_profile_fn_binding_t *binding =
       find_fn_binding((profile->*bindings)(), fn_id);
 
-  call_profile_binding(index, key_pos, *binding, args, nargs, result);
+  call_profile_binding(index, key_pos, *profile, *binding, args, nargs, result);
 }
 
 static void vef_index_profile_fn_impl(vef_index_ref_t index_ref,

@@ -149,15 +149,27 @@ bool register_preview_capabilities(THD &thd,
     const std::string &prof_name = profile.profile_name();
     const std::string &prof_ext = profile.extension_name();
 
-    // Resolve data type reference: check same-batch types only.
+    // Resolve data type reference: a built-in column type (for_builtin()), or
+    // a type of the same batch.
     // TODO(villagesql-indexing): Also resolve against committed types from the
     // same extension once cross-extension profile references are designed.
+    const bool builtin_type = profile.for_builtin_type();
+    if (builtin_type && !is_builtin_index_type(profile.type_name())) {
+      error_out = "index profile '" + prof_name +
+                  "': references unknown built-in type '" +
+                  profile.type_name() + "'";
+      LogVSQL(ERROR_LEVEL, "Extension '%s': %s", prof_ext.c_str(),
+              error_out.c_str());
+      return true;
+    }
     std::string resolved_type_ext;
-    int type_count = 0;
-    for (const auto &td : validated.types) {
-      if (profile.type_ref().matches_key(td.key().str())) {
-        if (type_count == 0) resolved_type_ext = td.extension_name();
-        type_count++;
+    int type_count = builtin_type ? 1 : 0;
+    if (!builtin_type) {
+      for (const auto &td : validated.types) {
+        if (profile.type_ref().matches_key(td.key().str())) {
+          if (type_count == 0) resolved_type_ext = td.extension_name();
+          type_count++;
+        }
       }
     }
     if (type_count == 0) {
@@ -186,11 +198,14 @@ bool register_preview_capabilities(THD &thd,
     // from the same extension once cross-extension profile references are
     // designed.
     std::string resolved_index_type_ext;
+    const IndexTypeDescriptor *resolved_index_type = nullptr;
     int index_type_count = 0;
     for (const auto &itd : preview.index_types) {
       if (profile.index_type_ref().matches_key(itd.key().str())) {
-        if (index_type_count == 0)
+        if (index_type_count == 0) {
           resolved_index_type_ext = itd.extension_name();
+          resolved_index_type = &itd;
+        }
         index_type_count++;
       }
     }
@@ -206,6 +221,17 @@ bool register_preview_capabilities(THD &thd,
       error_out = "index profile '" + prof_name + "': index type '" +
                   profile.index_type_name() +
                   "' is ambiguous; qualify as 'extension.index_type_name'";
+      LogVSQL(ERROR_LEVEL, "Extension '%s': %s", prof_ext.c_str(),
+              error_out.c_str());
+      return true;
+    }
+    // A built-in column has no column store reference to index.
+    if (builtin_type && (resolved_index_type->intf().storage_props &
+                         VEF_INDEX_STORAGE_HAS_COLUMN_REF) != 0) {
+      error_out = "index profile '" + prof_name + "': index type '" +
+                  profile.index_type_name() +
+                  "' stores column references, which built-in type '" +
+                  profile.type_name() + "' does not have";
       LogVSQL(ERROR_LEVEL, "Extension '%s': %s", prof_ext.c_str(),
               error_out.c_str());
       return true;

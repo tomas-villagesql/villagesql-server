@@ -50,6 +50,8 @@
 #include "sql_string.h"
 #include "villagesql/include/error.h"
 #include "villagesql/schema/descriptor/extension_descriptor.h"
+#include "villagesql/schema/descriptor/index_profile_descriptor.h"
+#include "villagesql/schema/identifier_names.h"
 #include "villagesql/schema/schema_manager.h"
 #include "villagesql/schema/systable/extensions.h"
 #include "villagesql/schema/victionary_client.h"
@@ -587,6 +589,14 @@ bool validate_extension_name(THD *thd, const std::string &extension_name) {
           MYF(0), extension_name.c_str(), c);
       return true;
     }
+  }
+
+  // Index profiles name built-in column types under this extension name.
+  if (villagesql::extension_names_equal(extension_name,
+                                        villagesql::kBuiltinTypeExtension)) {
+    villagesql_error("Extension name '%s' is reserved", MYF(0),
+                     extension_name.c_str());
+    return true;
   }
 
   (void)thd;

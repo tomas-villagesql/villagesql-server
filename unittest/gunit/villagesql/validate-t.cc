@@ -1557,27 +1557,35 @@ TEST_F(ValidateExtensionRegistrationTest, IntrinsicDefaultNameIgnoredForV1) {
   EXPECT_TRUE(result->funcs[0].is_callable_from_sql());
 }
 
-// Parses an index profile with one function binding of function_kind and one
-// helper binding of helper_kind.
+// Parses an index profile for type_name with one function binding and one
+// helper binding, each returning REAL and taking one parameter of param_type.
 static std::optional<villagesql::veb::ValidatedPreviewCapabilities>
-parse_profile_with_kinds(vef_index_profile_fn_kind_t function_kind,
-                         vef_index_profile_fn_kind_t helper_kind,
-                         std::string &error) {
+parse_profile(const char *type_name, vef_index_profile_fn_kind_t function_kind,
+              vef_index_profile_fn_kind_t helper_kind, vef_type_id param_type,
+              std::string &error) {
+  vef_type_t param = {};
+  param.id = param_type;
+  if (param_type == VEF_TYPE_CUSTOM) param.custom_type = "MYTYPE";
+
   vef_index_profile_fn_binding_t fn = {};
   fn.name = "mytype_distance";
   fn.vdf = stub_vdf;
   fn.kind = function_kind;
+  fn.signature.param_count = 1;
+  fn.signature.params = &param;
   fn.signature.return_type.id = VEF_TYPE_REAL;
 
   vef_index_profile_fn_binding_t helper = {};
   helper.name = "mytype_helper";
   helper.vdf = stub_vdf;
   helper.kind = helper_kind;
+  helper.signature.param_count = 1;
+  helper.signature.params = &param;
   helper.signature.return_type.id = VEF_TYPE_REAL;
 
   vef_index_profile_reg_t profile = {};
   profile.name = "mytype_hnsw";
-  profile.type_name = "MYTYPE";
+  profile.type_name = type_name;
   profile.index_type_name = "HNSW";
   profile.function_count = 1;
   profile.functions = &fn;
@@ -1604,6 +1612,25 @@ parse_profile_with_kinds(vef_index_profile_fn_kind_t function_kind,
   ext_reg.unregister_func = nullptr;
   return villagesql::veb::parse_preview_capabilities(ext_reg, "my_ext", "1.0.0",
                                                      error);
+}
+
+// Parses an index profile with one function binding of function_kind and one
+// helper binding of helper_kind.
+static std::optional<villagesql::veb::ValidatedPreviewCapabilities>
+parse_profile_with_kinds(vef_index_profile_fn_kind_t function_kind,
+                         vef_index_profile_fn_kind_t helper_kind,
+                         std::string &error) {
+  return parse_profile("MYTYPE", function_kind, helper_kind, VEF_TYPE_CUSTOM,
+                       error);
+}
+
+// Parses a profile for type_name whose function and helper take one parameter
+// of param_type.
+static std::optional<villagesql::veb::ValidatedPreviewCapabilities>
+parse_profile_with_param(const char *type_name, vef_type_id param_type,
+                         std::string &error) {
+  return parse_profile(type_name, VEF_INDEX_PROFILE_FN_KIND_ORDER,
+                       VEF_INDEX_PROFILE_FN_KIND_INVALID, param_type, error);
 }
 
 // ORDER profile functions with INVALID helpers are accepted.
@@ -1649,6 +1676,39 @@ TEST_F(ValidatePreviewCapabilitiesTest, IndexProfileHelperWithKindFails) {
     EXPECT_FALSE(result.has_value());
     EXPECT_NE(error.find("helper 'mytype_helper'"), std::string::npos);
     EXPECT_NE(error.find("invalid kind"), std::string::npos);
+  }
+}
+
+// The bindings of a built-in type's profile take STRING for VARCHAR and
+// BINARY for VARBINARY.
+TEST_F(ValidatePreviewCapabilitiesTest, IndexProfileBuiltinParamsSucceed) {
+  std::string error;
+  EXPECT_TRUE(parse_profile_with_param("mysql.varchar", VEF_TYPE_STRING, error)
+                  .has_value())
+      << error;
+  EXPECT_TRUE(
+      parse_profile_with_param("mysql.varbinary", VEF_TYPE_BINARY, error)
+          .has_value())
+      << error;
+}
+
+// A binding of a built-in type's profile with another parameter type fails
+// validation.
+TEST_F(ValidatePreviewCapabilitiesTest, IndexProfileBuiltinParamMismatchFails) {
+  struct Case {
+    const char *type_name;
+    vef_type_id param_type;
+    const char *expected;
+  };
+  for (const Case &c :
+       {Case{"mysql.varchar", VEF_TYPE_CUSTOM, "must be STRING"},
+        Case{"mysql.varchar", VEF_TYPE_BINARY, "must be STRING"},
+        Case{"mysql.varbinary", VEF_TYPE_STRING, "must be BINARY"}}) {
+    std::string error;
+    auto result = parse_profile_with_param(c.type_name, c.param_type, error);
+    EXPECT_FALSE(result.has_value());
+    EXPECT_NE(error.find("parameter 1"), std::string::npos) << error;
+    EXPECT_NE(error.find(c.expected), std::string::npos) << error;
   }
 }
 

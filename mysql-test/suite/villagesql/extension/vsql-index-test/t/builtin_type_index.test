@@ -1,0 +1,164 @@
+# Custom indexes on built-in column types: an index profile declared with
+# for_builtin() lets an index type index VARCHAR and VARBINARY columns.
+#
+# Types used from vsql_index_test:
+#   dummy_index_rowref             - no-op index type storing row references
+#   dummy_profile_rowref_varchar   - default profile for VARCHAR
+#   dummy_profile_rowref_varbinary - default profile for VARBINARY
+#   dummy_index_hnsw               - no-op index type with no built-in profile
+#
+# Covers:
+#   CREATE TABLE with an inline index, CREATE INDEX, ALTER TABLE ADD INDEX on
+#   an existing column and on a column added or changed by the same ALTER
+#   Default and explicit profiles; SHOW CREATE TABLE round trip
+#   Changing the type of an indexed column
+#   Columns no profile matches: wrong built-in type, custom type, CHAR, TEXT,
+#   INT, an index type without a built-in profile
+#   A profile function and helper called on VARCHAR and VARBINARY keys, with
+#   latin1 text converted to utf8mb4
+#   DML on the indexed table and a restart
+#   The extension name reserved for built-in types
+
+SET PERSIST vsql_allow_preview_extensions = ON;
+INSTALL EXTENSION vsql_index_test;
+
+--echo # --- CREATE TABLE with an inline index on VARCHAR (default profile) ---
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64),
+  INDEX idx_v (v) USING EXTENDED(dummy_index_rowref));
+SHOW CREATE TABLE t;
+--source include/villagesql/query_custom_indexes.inc
+DROP TABLE t;
+
+--echo # --- CREATE INDEX on existing VARCHAR and VARBINARY columns ---
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64) CHARACTER SET latin1,
+  b VARBINARY(64));
+CREATE INDEX idx_v ON t (v) USING EXTENDED(dummy_index_rowref);
+CREATE INDEX idx_b ON t (b) USING EXTENDED(vsql_index_test.dummy_index_rowref);
+SHOW CREATE TABLE t;
+--source include/villagesql/query_custom_indexes.inc
+
+--echo # --- Explicit profiles, unqualified and qualified ---
+DROP INDEX idx_v ON t;
+DROP INDEX idx_b ON t;
+CREATE INDEX idx_v ON t (v dummy_profile_rowref_varchar)
+  USING EXTENDED(dummy_index_rowref);
+ALTER TABLE t ADD INDEX idx_b (b vsql_index_test.dummy_profile_rowref_varbinary)
+  USING EXTENDED(dummy_index_rowref);
+SHOW CREATE TABLE t;
+
+--echo # --- Round trip of the rendered DDL ---
+let $ddl = query_get_value(SHOW CREATE TABLE t, Create Table, 1);
+DROP TABLE t;
+eval $ddl;
+SHOW CREATE TABLE t;
+--source include/villagesql/query_custom_indexes.inc
+DROP TABLE t;
+
+--echo # --- ALTER TABLE: a column added or changed by the same statement ---
+CREATE TABLE t (id INT PRIMARY KEY, n INT);
+ALTER TABLE t ADD COLUMN v VARCHAR(64),
+  ADD INDEX idx_v (v) USING EXTENDED(dummy_index_rowref);
+ALTER TABLE t MODIFY n VARBINARY(16),
+  ADD INDEX idx_n (n) USING EXTENDED(dummy_index_rowref);
+SHOW CREATE TABLE t;
+--source include/villagesql/query_custom_indexes.inc
+
+--echo # Changing the type of an indexed column: another VARCHAR keeps the
+--echo # profile, any other type does not
+ALTER TABLE t MODIFY v VARCHAR(128);
+--error ER_VILLAGESQL_GENERIC_ERROR
+ALTER TABLE t MODIFY v VARBINARY(64);
+--error ER_VILLAGESQL_GENERIC_ERROR
+ALTER TABLE t MODIFY v INT;
+--error ER_VILLAGESQL_GENERIC_ERROR
+ALTER TABLE t MODIFY n VARCHAR(16);
+SHOW CREATE TABLE t;
+
+--echo # A column changed away from VARCHAR by the same statement is not indexed
+--error ER_VILLAGESQL_GENERIC_ERROR
+ALTER TABLE t DROP INDEX idx_v, MODIFY v INT,
+  ADD INDEX idx_v2 (v) USING EXTENDED(dummy_index_rowref);
+DROP TABLE t;
+
+--echo # --- Columns no profile matches ---
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64), b VARBINARY(64),
+  c CHAR(8), x TEXT, n INT, a dummy_type_vector);
+
+--echo # VARCHAR column, VARBINARY profile
+--error ER_VILLAGESQL_GENERIC_ERROR
+CREATE INDEX idx ON t (v dummy_profile_rowref_varbinary)
+  USING EXTENDED(dummy_index_rowref);
+--echo # VARBINARY column, VARCHAR profile
+--error ER_VILLAGESQL_GENERIC_ERROR
+CREATE INDEX idx ON t (b dummy_profile_rowref_varchar)
+  USING EXTENDED(dummy_index_rowref);
+--echo # Custom type column, VARCHAR profile
+--error ER_VILLAGESQL_GENERIC_ERROR
+CREATE INDEX idx ON t (a dummy_profile_rowref_varchar)
+  USING EXTENDED(dummy_index_rowref);
+--echo # VARCHAR column, custom type profile
+--error ER_VILLAGESQL_GENERIC_ERROR
+CREATE INDEX idx ON t (v dummy_profile_hnsw_l2)
+  USING EXTENDED(dummy_index_hnsw);
+--echo # Built-in types no profile is declared for
+--error ER_VILLAGESQL_GENERIC_ERROR
+CREATE INDEX idx ON t (c) USING EXTENDED(dummy_index_rowref);
+--error ER_VILLAGESQL_GENERIC_ERROR
+CREATE INDEX idx ON t (n) USING EXTENDED(dummy_index_rowref);
+--error ER_VILLAGESQL_GENERIC_ERROR
+CREATE INDEX idx ON t (x(10)) USING EXTENDED(dummy_index_rowref);
+--echo # An index type without a VARCHAR profile
+--error ER_VILLAGESQL_GENERIC_ERROR
+CREATE INDEX idx ON t (v) USING EXTENDED(dummy_index_hnsw);
+--source include/villagesql/query_custom_indexes.inc
+DROP TABLE t;
+
+--echo # --- A profile function and helper on VARCHAR and VARBINARY keys ---
+--echo # For the last insert: dummy_rowref_key_length() is the length in bytes of
+--echo # the key the key length helper got, dummy_rowref_key_length_sum() the sum
+--echo # the profile function returned for the key passed as both arguments.
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64) CHARACTER SET latin1,
+  INDEX idx_v (v) USING EXTENDED(dummy_index_rowref));
+--echo # latin1 61E9 reaches the helper as utf8mb4 61C3A9
+INSERT INTO t VALUES (1, _latin1 0x61E9);
+SELECT dummy_rowref_key_length(), dummy_rowref_key_length_sum();
+UPDATE t SET v = 'xy' WHERE id = 1;
+SELECT dummy_rowref_key_length(), dummy_rowref_key_length_sum();
+DROP TABLE t;
+
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64) CHARACTER SET utf8mb4,
+  INDEX idx_v (v) USING EXTENDED(dummy_index_rowref));
+INSERT INTO t VALUES (1, _utf8mb4 0x61F09F9880);
+SELECT dummy_rowref_key_length(), dummy_rowref_key_length_sum();
+DROP TABLE t;
+
+CREATE TABLE t (id INT PRIMARY KEY, b VARBINARY(64),
+  INDEX idx_b (b) USING EXTENDED(dummy_index_rowref));
+INSERT INTO t VALUES (1, 0x00FF10);
+SELECT dummy_rowref_key_length(), dummy_rowref_key_length_sum();
+DROP TABLE t;
+
+--echo # --- DML on the indexed table, and a restart ---
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64), b VARBINARY(64),
+  INDEX idx_v (v) USING EXTENDED(dummy_index_rowref),
+  INDEX idx_b (b) USING EXTENDED(dummy_index_rowref));
+INSERT INTO t VALUES (1, 'one', 0x01), (2, 'two', 0x02), (3, NULL, NULL);
+UPDATE t SET v = 'TWO', b = 0x0202 WHERE id = 2;
+DELETE FROM t WHERE id = 1;
+SELECT id, v, HEX(b) FROM t ORDER BY id;
+
+--source include/restart_mysqld.inc
+
+INSERT INTO t VALUES (4, 'four', 0x04);
+SELECT id, v, HEX(b) FROM t ORDER BY id;
+SHOW CREATE TABLE t;
+DROP TABLE t;
+--source include/villagesql/query_custom_indexes.inc
+
+--echo # --- The extension name for built-in types is reserved ---
+--error ER_VILLAGESQL_GENERIC_ERROR
+INSTALL EXTENSION mysql;
+
+UNINSTALL EXTENSION vsql_index_test;
+SET PERSIST vsql_allow_preview_extensions = OFF;
+RESET PERSIST vsql_allow_preview_extensions;

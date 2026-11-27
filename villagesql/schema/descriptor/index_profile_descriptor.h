@@ -36,6 +36,20 @@ namespace villagesql {
 template <typename EntryType>
 struct TableTraits;
 
+// Extension name under which a profile declared with for_builtin() names its
+// built-in column type, e.g. "mysql.varchar". No extension may use it.
+inline constexpr char kBuiltinTypeExtension[] = "mysql";
+
+// Returns true if `type_name` is a built-in column type an index profile can
+// be declared for.
+bool is_builtin_index_type(const std::string &type_name);
+
+// The type a profile or helper function receives the indexed column's values
+// as: VEF_TYPE_STRING for VARCHAR, VEF_TYPE_BINARY for VARBINARY, and
+// VEF_TYPE_CUSTOM for a custom type. builtin is true if type_name (without an
+// extension name) is a built-in type.
+vef_type_id index_value_type(bool builtin, const std::string &type_name);
+
 // Prefix key for querying IndexProfileDescriptors by profile name (and
 // optionally extension name). Format: "normalized_profile_name." or
 // "normalized_profile_name.normalized_ext_name."
@@ -147,6 +161,18 @@ class IndexProfileDescriptor {
   // writes it back before inserting the descriptor.
   void set_index_type_ref(IndexTypeDescriptorKeyPrefix ref) {
     index_type_ref_ = std::move(ref);
+  }
+
+  // True if the profile is for a built-in column type (declared with
+  // for_builtin()) rather than a custom type.
+  bool for_builtin_type() const {
+    return extension_names_equal(type_ref_.extension_name(),
+                                 kBuiltinTypeExtension);
+  }
+
+  // See index_value_type().
+  vef_type_id value_type() const {
+    return index_value_type(for_builtin_type(), type_name());
   }
 
   // Bare name accessors (no extension qualifier) for diagnostics.

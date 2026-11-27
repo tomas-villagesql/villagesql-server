@@ -179,10 +179,12 @@ class Metadata_modifier {
 
   // Collect custom index entries from alter_info->key_list into
   // to_add_indexes_ and to_add_index_columns_. Only processes Key_spec entries
-  // whose KEY_CREATE_INFO::custom_index_type is set.
+  // whose KEY_CREATE_INFO::custom_index_type is set. `table` is the table
+  // being altered, nullptr for CREATE TABLE; columns the statement does not
+  // change are looked up there.
   // Returns false on success, true on error.
   bool add_indexes(THD *thd, const char *db, const char *table_name,
-                   const Alter_info *alter_info);
+                   const Alter_info *alter_info, const TABLE *table);
 
   // Checks that each custom index of `table` that the statement keeps can
   // still index the columns the statement changes: a changed key column must

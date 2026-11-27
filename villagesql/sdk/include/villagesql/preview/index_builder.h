@@ -157,7 +157,10 @@
 // builder-generated execution context.
 //
 // Binds a custom type to an index type and assigns per-profile function IDs.
-// for_type() takes the type name string. with_function<Desc>(fn_id, kind)
+// for_type() takes the type name string. For a built-in column type, use
+// for_builtin(BuiltinType::VARCHAR) instead; the index type must then not
+// declare Index::Storage::HAS_COLUMN_REF, as a built-in column has no column
+// store reference. with_function<Desc>(fn_id, kind)
 // and with_helper<Desc>(fn_id) both take their bound VDF as a template
 // argument. with_function() requires a FunctionKind: Restrict for a filter
 // condition (not yet supported), or Order for a function that defines the row
@@ -1287,6 +1290,28 @@ enum class FunctionKind : vef_index_profile_fn_kind_t {
   Order = VEF_INDEX_PROFILE_FN_KIND_ORDER,
 };
 
+// A built-in SQL column type an index profile can be declared for, with
+// for_builtin(). The server records it under the reserved extension name
+// "mysql".
+enum class BuiltinType {
+  VARCHAR,
+  VARBINARY,
+};
+
+namespace detail {
+
+constexpr const char *BuiltinTypeName(BuiltinType type) {
+  switch (type) {
+    case BuiltinType::VARCHAR:
+      return "mysql.varchar";
+    case BuiltinType::VARBINARY:
+      return "mysql.varbinary";
+  }
+  return nullptr;
+}
+
+}  // namespace detail
+
 struct IndexProfileFunctionBinding {
   uint32_t fn_id;
   vef_index_profile_fn_kind_t kind;
@@ -1330,8 +1355,9 @@ enum : uint32_t {
 //       .ordering(Index::Ordering::ASC)
 //       .build();
 //
-// for_type(), using_index() and ordering() may each be called at most once;
-// for_type() and using_index() are required. The setters are rvalue-qualified
+// for_type() (or for_builtin()), using_index() and ordering() may each be
+// called at most once; one of for_type() and for_builtin(), and using_index(),
+// are required. The setters are rvalue-qualified
 // because each returns a builder of a different type, so the chain has to be
 // a single expression. To build from a named builder, move it:
 // std::move(b).build().
@@ -1354,8 +1380,20 @@ class IndexProfileBuilder {
   IndexProfileBuilder<Set | detail::kProfileHasType> for_type(
       const char *type_name) && {
     static_assert(!(Set & detail::kProfileHasType),
-                  "index profile: for_type() called more than once");
+                  "index profile: for_type() or for_builtin() called more "
+                  "than once");
     desc_.type_name = type_name;
+    return IndexProfileBuilder<Set | detail::kProfileHasType>(std::move(desc_));
+  }
+
+  // Declares the profile for a built-in column type instead of a custom type.
+  // Use either for_type() or for_builtin(), not both.
+  IndexProfileBuilder<Set | detail::kProfileHasType> for_builtin(
+      BuiltinType type) && {
+    static_assert(!(Set & detail::kProfileHasType),
+                  "index profile: for_type() or for_builtin() called more "
+                  "than once");
+    desc_.type_name = detail::BuiltinTypeName(type);
     return IndexProfileBuilder<Set | detail::kProfileHasType>(std::move(desc_));
   }
 
@@ -1437,7 +1475,8 @@ class IndexProfileBuilder {
 
   IndexProfileDesc build() && {
     static_assert(Set & detail::kProfileHasType,
-                  "index profile: for_type() must be called before build()");
+                  "index profile: for_type() or for_builtin() must be called "
+                  "before build()");
     static_assert(Set & detail::kProfileHasIndexType,
                   "index profile: using_index() must be called before build()");
     auto by_fn_id = [](const IndexProfileFunctionBinding &a,

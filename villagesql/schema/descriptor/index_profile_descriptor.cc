@@ -19,6 +19,17 @@
 
 namespace villagesql {
 
+bool is_builtin_index_type(const std::string &type_name) {
+  return type_names_equal(type_name, "varchar") ||
+         type_names_equal(type_name, "varbinary");
+}
+
+vef_type_id index_value_type(bool builtin, const std::string &type_name) {
+  if (!builtin) return VEF_TYPE_CUSTOM;
+  return type_names_equal(type_name, "varbinary") ? VEF_TYPE_BINARY
+                                                  : VEF_TYPE_STRING;
+}
+
 IndexProfileDescriptorKey::IndexProfileDescriptorKey(
     std::string profile_name, std::string extension_name,
     std::string extension_version)

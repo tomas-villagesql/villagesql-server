@@ -37,6 +37,7 @@
 #include "sql/sql_udf.h"
 #include "sql/table.h"
 #include "villagesql/include/error.h"
+#include "villagesql/schema/descriptor/index_profile_descriptor.h"
 #include "villagesql/schema/descriptor/type_context.h"
 #include "villagesql/schema/descriptor/type_descriptor.h"
 #include "villagesql/schema/identifier_names.h"
@@ -139,9 +140,39 @@ static const EntryType *resolve_unique_descriptor(const Map &map,
   return matches[0];
 }
 
+// The built-in type name an index profile uses for a column of SQL type
+// `type` and charset `charset`, or nullptr if no profile can name it.
+static const char *builtin_index_type_name(enum_field_types type,
+                                           const CHARSET_INFO *charset) {
+  if (type == MYSQL_TYPE_VARCHAR)
+    return charset == &my_charset_bin ? "varbinary" : "varchar";
+  return nullptr;
+}
+
+// Sets out_type_name and out_ext_name to the type of `field` as an index
+// profile names it: a custom type and its extension, or a built-in type and
+// kBuiltinTypeExtension. Leaves both empty if no profile can name the type.
+static void create_field_type_for_profile(const Create_field &field,
+                                          std::string &out_type_name,
+                                          std::string &out_ext_name) {
+  out_type_name.clear();
+  out_ext_name.clear();
+  if (field.custom_type_context) {
+    out_type_name = field.custom_type_context->type_name();
+    out_ext_name = field.custom_type_context->extension_name();
+    assert(!out_ext_name.empty());
+    return;
+  }
+  const char *name = builtin_index_type_name(field.sql_type, field.charset);
+  if (name != nullptr) {
+    out_type_name = name;
+    out_ext_name = kBuiltinTypeExtension;
+  }
+}
+
 // Returns true and reports an error if a column of type col_type_name in
-// extension col_ext_name (both empty if the column is not of a custom type)
-// cannot be indexed with `profile`.
+// extension col_ext_name (both empty if no profile can name the column's
+// type) cannot be indexed with `profile`.
 static bool check_profile_column_type(const char *field_name,
                                       const std::string &col_type_name,
                                       const std::string &col_ext_name,
@@ -152,13 +183,69 @@ static bool check_profile_column_type(const char *field_name,
       canonical_extension_name(col_ext_name) ==
           canonical_extension_name(profile.type_ref().extension_name()))
     return false;
-  villagesql_error(
-      "Column '%s' is not of type '%s' (extension '%s') required by index "
-      "profile '%s'",
-      MYF(0), field_name, profile.type_name().c_str(),
-      profile.type_ref().extension_name().c_str(),
-      profile.profile_name().c_str());
+  if (profile.for_builtin_type())
+    villagesql_error(
+        "Column '%s' is not of type '%s' required by index profile '%s'",
+        MYF(0), field_name, profile.type_name().c_str(),
+        profile.profile_name().c_str());
+  else
+    villagesql_error(
+        "Column '%s' is not of type '%s' (extension '%s') required by index "
+        "profile '%s'",
+        MYF(0), field_name, profile.type_name().c_str(),
+        profile.type_ref().extension_name().c_str(),
+        profile.profile_name().c_str());
   return true;
+}
+
+// Finds the type of column `field_name` as an index profile names it: a custom
+// type and its extension, or a built-in type and kBuiltinTypeExtension. The
+// column is looked up as this statement leaves it: added or changed in
+// alter_info->create_list, else as it is in the table (`table` is nullptr for
+// CREATE TABLE). Leaves both outputs empty if the column is not found or no
+// profile can name its type.
+// REQUIRES: Caller must hold vclient read lock.
+static void column_type_for_profile(
+    VictionaryClient &vclient, const Alter_info *alter_info, const TABLE *table,
+    const char *db, const char *table_name, const char *field_name,
+    std::string &out_type_name, std::string &out_ext_name) {
+  out_type_name.clear();
+  out_ext_name.clear();
+
+  // A column added or changed by this statement.
+  for (const Create_field &field : alter_info->create_list) {
+    if (!column_names_equal(field.field_name, field_name)) continue;
+    create_field_type_for_profile(field, out_type_name, out_ext_name);
+    return;
+  }
+
+  // A column the statement leaves as it is, unless it drops it.
+  for (const Alter_drop *drop : alter_info->drop_list) {
+    if (drop->type == Alter_drop::COLUMN &&
+        column_names_equal(drop->name, field_name))
+      return;
+  }
+  const ColumnEntry *ce =
+      vclient.columns().get_committed(ColumnKey(db, table_name, field_name));
+  if (ce != nullptr) {
+    out_type_name = ce->type_name;
+    out_ext_name = ce->extension_name;
+    assert(!out_ext_name.empty());
+    return;
+  }
+  if (table == nullptr) return;
+  for (Field **f = table->field; *f != nullptr; ++f) {
+    const Field *field = *f;
+    if (!column_names_equal(field->field_name, field_name)) continue;
+    if (field->has_type_context()) return;
+    const char *name =
+        builtin_index_type_name(field->real_type(), field->charset());
+    if (name != nullptr) {
+      out_type_name = name;
+      out_ext_name = kBuiltinTypeExtension;
+    }
+    return;
+  }
 }
 
 // Finds the default profile registered for (col_type, index_type) pair and
@@ -168,54 +255,20 @@ static bool check_profile_column_type(const char *field_name,
 // TODO(villagesql): string parameters here (and canonical_type_name /
 // canonical_extension_name) should use std::string_view; requires updating the
 // downstream helpers consistently.
-static bool find_default_profile(VictionaryClient &vclient,
-                                 const Alter_info *alter_info, const char *db,
-                                 const char *table_name, const char *field_name,
-                                 const std::string &index_type_name,
-                                 const std::string &index_type_ext_name,
-                                 std::string &out_profile_name,
-                                 std::string &out_prof_ext_name,
-                                 std::string &out_prof_ext_version) {
+static bool find_default_profile(
+    VictionaryClient &vclient, const Alter_info *alter_info, const TABLE *table,
+    const char *db, const char *table_name, const char *field_name,
+    const std::string &index_type_name, const std::string &index_type_ext_name,
+    std::string &out_profile_name, std::string &out_prof_ext_name,
+    std::string &out_prof_ext_version) {
   std::string col_type_name;
   std::string col_ext_name;
-  // Common case: column already exists in the table.
-  const ColumnEntry *ce =
-      vclient.columns().get_committed(ColumnKey(db, table_name, field_name));
-  if (ce) {
-    // Guard against DROP + re-ADD of the same column in one ALTER TABLE; the
-    // existing entry is stale in that case so fall through to create_list.
-    bool being_dropped = false;
-    for (const Alter_drop *drop : alter_info->drop_list) {
-      if (drop->type == Alter_drop::COLUMN &&
-          column_names_equal(drop->name, field_name)) {
-        being_dropped = true;
-        break;
-      }
-    }
-    if (!being_dropped) {
-      col_type_name = ce->type_name;
-      col_ext_name = ce->extension_name;
-      assert(!col_ext_name.empty());
-    }
-  }
-  // Column is new (ADD COLUMN in this statement).
-  if (col_type_name.empty()) {
-    // TODO(villagesql-indexing): Built-in types have no custom_type_context;
-    // support custom indexes on built-in types by also matching fields without
-    // a custom_type_context using the field's SQL type name.
-    for (const Create_field &field : alter_info->create_list) {
-      if (field.custom_type_context &&
-          column_names_equal(field.field_name, field_name)) {
-        col_type_name = field.custom_type_context->type_name();
-        col_ext_name = field.custom_type_context->extension_name();
-        assert(!col_ext_name.empty());
-        break;
-      }
-    }
-  }
+  column_type_for_profile(vclient, alter_info, table, db, table_name,
+                          field_name, col_type_name, col_ext_name);
   if (col_type_name.empty()) {
     villagesql_error(
-        "No default index profile found: column '%s' is not a custom type",
+        "No default index profile found: column '%s' is not a custom type or "
+        "a built-in type an index profile can name",
         MYF(0), field_name);
     return true;
   }
@@ -248,17 +301,25 @@ static bool find_default_profile(VictionaryClient &vclient,
     out_prof_ext_version = pd->extension_version();
     return false;
   }
-  villagesql_error(
-      "No default index profile found for type '%s' (extension '%s') with"
-      " index type '%s' (extension '%s')",
-      MYF(0), col_type_name.c_str(), col_ext_name.c_str(),
-      index_type_name.c_str(), index_type_ext_name.c_str());
+  if (norm_col_ext == canonical_extension_name(kBuiltinTypeExtension))
+    villagesql_error(
+        "No default index profile found for type '%s' with index type '%s'"
+        " (extension '%s')",
+        MYF(0), col_type_name.c_str(), index_type_name.c_str(),
+        index_type_ext_name.c_str());
+  else
+    villagesql_error(
+        "No default index profile found for type '%s' (extension '%s') with"
+        " index type '%s' (extension '%s')",
+        MYF(0), col_type_name.c_str(), col_ext_name.c_str(),
+        index_type_name.c_str(), index_type_ext_name.c_str());
   return true;
 }
 
 bool Metadata_modifier::add_indexes(THD *thd [[maybe_unused]], const char *db,
                                     const char *table_name,
-                                    const Alter_info *alter_info) {
+                                    const Alter_info *alter_info,
+                                    const TABLE *table) {
   if (is_system_schema(db)) return false;
 
   auto &vclient = VictionaryClient::instance();
@@ -325,32 +386,8 @@ bool Metadata_modifier::add_indexes(THD *thd [[maybe_unused]], const char *db,
           std::string col_type_name;
           std::string col_ext_name;
           const char *field_name = kp->get_field_name();
-          const ColumnEntry *ce = vclient.columns().get_committed(
-              ColumnKey(db, table_name, field_name));
-          if (ce) {
-            bool being_dropped = false;
-            for (const Alter_drop *drop : alter_info->drop_list) {
-              if (drop->type == Alter_drop::COLUMN &&
-                  column_names_equal(drop->name, field_name)) {
-                being_dropped = true;
-                break;
-              }
-            }
-            if (!being_dropped) {
-              col_type_name = ce->type_name;
-              col_ext_name = ce->extension_name;
-            }
-          }
-          if (col_type_name.empty()) {
-            for (const Create_field &field : alter_info->create_list) {
-              if (field.custom_type_context &&
-                  column_names_equal(field.field_name, field_name)) {
-                col_type_name = field.custom_type_context->type_name();
-                col_ext_name = field.custom_type_context->extension_name();
-                break;
-              }
-            }
-          }
+          column_type_for_profile(vclient, alter_info, table, db, table_name,
+                                  field_name, col_type_name, col_ext_name);
           if (check_profile_column_type(field_name, col_type_name, col_ext_name,
                                         *prof_desc))
             return true;
@@ -364,7 +401,7 @@ bool Metadata_modifier::add_indexes(THD *thd [[maybe_unused]], const char *db,
           prof_ext_version = prof_desc->extension_version();
 
         } else {
-          if (find_default_profile(vclient, alter_info, db, table_name,
+          if (find_default_profile(vclient, alter_info, table, db, table_name,
                                    kp->get_field_name(), type_name, ext_name,
                                    profile_name, prof_ext_name,
                                    prof_ext_version))
@@ -855,10 +892,7 @@ bool Metadata_modifier::check_kept_indexes(const Alter_info *alter_info,
             !column_names_equal(field.change, old_name))
           continue;
         std::string col_type_name, col_ext_name;
-        if (field.custom_type_context != nullptr) {
-          col_type_name = field.custom_type_context->type_name();
-          col_ext_name = field.custom_type_context->extension_name();
-        }
+        create_field_type_for_profile(field, col_type_name, col_ext_name);
         if (check_profile_column_type(field.field_name, col_type_name,
                                       col_ext_name, *profile))
           return true;
@@ -1433,7 +1467,8 @@ bool Metadata_modifier::process_create(THD *thd,
     return true;
   }
 
-  if (custom_modifier.add_indexes(thd, db, table_name, alter_info)) {
+  if (custom_modifier.add_indexes(thd, db, table_name, alter_info,
+                                  /*table=*/nullptr)) {
     return true;
   }
 
@@ -1485,7 +1520,8 @@ bool Metadata_modifier::process_alter(THD *thd,
   const char *new_table_name =
       renaming_table ? alter_info->new_table_name.str : table_name;
 
-  if (custom_modifier.add_indexes(thd, new_db, new_table_name, alter_info)) {
+  if (custom_modifier.add_indexes(thd, new_db, new_table_name, alter_info,
+                                  table_list->table)) {
     return true;
   }
 
