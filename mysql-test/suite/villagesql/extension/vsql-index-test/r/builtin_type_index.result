@@ -190,7 +190,9 @@ dummy_rowref_key_length()	dummy_rowref_key_length_sum()
 3	6
 DROP TABLE t;
 # --- DML on the indexed table, and a restart ---
-CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64), b VARBINARY(64),
+# v is longer than InnoDB's 3072-byte key column limit, which does not
+# apply to an index without a mapping B-tree.
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(2000), b VARBINARY(64),
 INDEX idx_v (v) USING EXTENDED(dummy_index_rowref),
 INDEX idx_b (b) USING EXTENDED(dummy_index_rowref));
 INSERT INTO t VALUES (1, 'one', 0x01), (2, 'two', 0x02), (3, NULL, NULL);
@@ -211,7 +213,7 @@ SHOW CREATE TABLE t;
 Table	Create Table
 t	CREATE TABLE `t` (
   `id` int NOT NULL,
-  `v` varchar(64) DEFAULT NULL,
+  `v` varchar(2000) DEFAULT NULL,
   `b` varbinary(64) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_v` (`v` `vsql_index_test`.`dummy_profile_rowref_varchar`) USING EXTENDED(`vsql_index_test`.`dummy_index_rowref`),

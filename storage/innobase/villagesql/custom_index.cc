@@ -468,6 +468,13 @@ static dberr_t parse_index_options(dict_index_t *index,
   return DB_SUCCESS;
 }
 
+// A mapping B-tree maps the index key to the primary key and the index
+// record reference (see init_index_ctx()).
+static bool needs_mapping_btree(const vef_type_index_intf_t &intf) {
+  return (intf.storage_props & (VEF_INDEX_STORAGE_HAS_COLUMN_REF |
+                                VEF_INDEX_STORAGE_REF_LOOKUP)) != 0;
+}
+
 static dberr_t init_index_ctx(dict_index_t *index) {
   vef_index_ctx_t *ctx = index->custom_index->index_ctx();
   ctx->version = VEF_INDEX_TYPE_INTF_VERSION;
@@ -484,8 +491,7 @@ static dberr_t init_index_ctx(dict_index_t *index) {
   ctx->is_unique = dict_index_is_unique(index) ? 1 : 0;
 
   const auto &intf = index->custom_index->interface();
-  if ((intf.storage_props & VEF_INDEX_STORAGE_HAS_COLUMN_REF) != 0 ||
-      (intf.storage_props & VEF_INDEX_STORAGE_REF_LOOKUP) != 0) {
+  if (needs_mapping_btree(intf)) {
     // Map the index key to the primary key and index record reference.
     index->set_mapping_btree();
   }
@@ -633,6 +639,11 @@ ulong Custom_index::flags(const IndexContext *meta) {
   if (caps & VEF_INDEX_CAP_KNN) flags |= HA_SUPPORT_KNN;
 
   return flags;
+}
+
+bool Custom_index::has_mapping_btree(const IndexContext *meta) {
+  ut_a(meta != nullptr);
+  return needs_mapping_btree(meta->descriptor()->intf());
 }
 
 dberr_t Custom_index::attach(dict_index_t *index, const IndexContext *meta,

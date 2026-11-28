@@ -88,6 +88,10 @@ class Custom_index {
   // Custom_index instance exists for the index.
   static ulong flags(const IndexContext *meta);
 
+  // True if an index of this type keeps its key columns in a mapping B-tree,
+  // so InnoDB's column length limit applies to them.
+  static bool has_mapping_btree(const IndexContext *meta);
+
   // Get the index profile for key column type.
   const IndexProfileDescriptor *profile_for_key(uint32_t key_pos) const {
     ut_a(key_pos < key_profiles_.size());

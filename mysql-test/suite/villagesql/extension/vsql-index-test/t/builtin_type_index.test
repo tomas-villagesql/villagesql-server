@@ -16,7 +16,8 @@
 #   INT, an index type without a built-in profile
 #   A profile function and helper called on VARCHAR and VARBINARY keys, with
 #   latin1 text converted to utf8mb4
-#   DML on the indexed table and a restart
+#   DML on the indexed table and a restart, with a column longer than
+#   InnoDB's key column limit
 #   The extension name reserved for built-in types
 
 SET PERSIST vsql_allow_preview_extensions = ON;
@@ -139,7 +140,9 @@ SELECT dummy_rowref_key_length(), dummy_rowref_key_length_sum();
 DROP TABLE t;
 
 --echo # --- DML on the indexed table, and a restart ---
-CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(64), b VARBINARY(64),
+--echo # v is longer than InnoDB's 3072-byte key column limit, which does not
+--echo # apply to an index without a mapping B-tree.
+CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(2000), b VARBINARY(64),
   INDEX idx_v (v) USING EXTENDED(dummy_index_rowref),
   INDEX idx_b (b) USING EXTENDED(dummy_index_rowref));
 INSERT INTO t VALUES (1, 'one', 0x01), (2, 'two', 0x02), (3, NULL, NULL);

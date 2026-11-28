@@ -1980,7 +1980,13 @@ void dd_visit_keys_with_too_long_parts(
         // VillageSQL: Externally stored custom columns are represented by a
         // fixed-size reference in InnoDB. Check the reference size since it
         // may be used by a B-tree index for primary-key mapping. The InnoDB
-        // column length limit does not apply to the custom index itself.
+        // column length limit does not apply to the custom index itself, nor
+        // to any key column of a custom index without a mapping B-tree.
+        if (key.custom_index_context != nullptr &&
+            !villagesql::innodb::Custom_index::has_mapping_btree(
+                key.custom_index_context)) {
+          continue;
+        }
         uint32_t key_len = key_part->length;
         if (key_part->field != nullptr &&
             key_part->field->has_external_storage()) {
