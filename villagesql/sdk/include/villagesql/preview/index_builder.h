@@ -146,6 +146,9 @@
 //           .deterministic()
 //           .build();
 //
+// A helper returns REAL or STRING; see Index::helper() for how a STRING
+// result is returned.
+//
 // with_function() functions ARE SQL-visible: declare them with the normal
 // vsql::make_func() and register that same object with .func() on the
 // extension builder AND with_function() on the profile.
@@ -412,7 +415,11 @@ class Index {
   // args are the raw column values (persisted format) the profile/helper
   // function operates on, e.g. the indexed column and a query value for a
   // distance function. key_pos identifies which key column's bound profile to
-  // dispatch fn_id through.
+  // dispatch fn_id through. result is a double for a REAL function. For a
+  // STRING helper it is a vef_storage_col_data_t: set data to a buffer of
+  // length bytes, and on return length is the text length; data is nullptr
+  // if the text did not fit (length is then the length needed) or the helper
+  // returned NULL (length 0). See vef_index_profile_fn.
   template <typename Result, typename... ColData>
   void profile(uint32_t key_pos, uint32_t fn_id, Result *result,
                const ColData &...args) const {
@@ -1230,11 +1237,11 @@ constexpr const vsql::func_builder::detail::StaticFuncDesc<N> &UnwrapFuncDesc(
 
 // Enforces the norm shared by with_function() and with_helper(): the bound
 // function must be deterministic, stateless, not an aggregate, fixed-arity,
-// have no bind_and_check_types() hook, and return REAL. This holds
-// for both kinds of binding -- index scan implementations might invoke them
-// through the same raw vef_vdf_func_t call, with no prerun()/user_data round
-// trip, and require a REAL result.
-template <const auto &FuncDesc>
+// and have no bind_and_check_types() hook. This holds for both kinds of
+// binding -- index scan implementations might invoke them through the same
+// raw vef_vdf_func_t call, with no prerun()/user_data round trip. A function
+// returns REAL; a helper (IsHelper) returns REAL or STRING.
+template <const auto &FuncDesc, bool IsHelper>
 void CheckIndexProfileFuncNorm() {
   constexpr const auto &d = UnwrapFuncDesc(FuncDesc);
   static_assert(d.deterministic(),
@@ -1255,8 +1262,11 @@ void CheckIndexProfileFuncNorm() {
                 "index profile function/helper must not use "
                 "bind_and_check_types() -- it is invoked directly, without "
                 "the type-binding step");
-  static_assert(d.return_type().id == VEF_TYPE_REAL,
-                "index profile functions and helpers must return REAL");
+  static_assert(IsHelper || d.return_type().id == VEF_TYPE_REAL,
+                "index profile functions must return REAL");
+  static_assert(!IsHelper || d.return_type().id == VEF_TYPE_REAL ||
+                    d.return_type().id == VEF_TYPE_STRING,
+                "index profile helpers must return REAL or STRING");
 }
 
 // Converts a func_builder-produced descriptor (a make_func() StaticFuncDesc or
@@ -1383,7 +1393,7 @@ class IndexProfileBuilder {
         detail::is_static_func_desc_v<detail::DescType<FuncDesc>>,
         "with_function() requires a function built with vsql::make_func(); "
         "functions built with make_index_function() go in with_helper()");
-    detail::CheckIndexProfileFuncNorm<FuncDesc>();
+    detail::CheckIndexProfileFuncNorm<FuncDesc, false>();
     desc_.functions.push_back({fn_id,
                                static_cast<vef_index_profile_fn_kind_t>(kind),
                                detail::ToIndexFunctionDesc(FuncDesc)});
@@ -1408,7 +1418,7 @@ class IndexProfileBuilder {
         "with_helper() requires a function built with make_index_function(); "
         "SQL-visible functions built with vsql::make_func() go in "
         "with_function()");
-    detail::CheckIndexProfileFuncNorm<FuncDesc>();
+    detail::CheckIndexProfileFuncNorm<FuncDesc, true>();
     desc_.helpers.push_back({fn_id, VEF_INDEX_PROFILE_FN_KIND_INVALID,
                              detail::ToIndexFunctionDesc(FuncDesc)});
     return std::move(*this);

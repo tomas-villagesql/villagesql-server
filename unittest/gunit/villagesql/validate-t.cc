@@ -1557,23 +1557,25 @@ TEST_F(ValidateExtensionRegistrationTest, IntrinsicDefaultNameIgnoredForV1) {
   EXPECT_TRUE(result->funcs[0].is_callable_from_sql());
 }
 
-// Parses an index profile with one function binding of function_kind and one
-// helper binding of helper_kind.
+// Parses an index profile with one function binding of function_kind
+// returning function_return and one helper binding of helper_kind returning
+// helper_return.
 static std::optional<villagesql::veb::ValidatedPreviewCapabilities>
-parse_profile_with_kinds(vef_index_profile_fn_kind_t function_kind,
-                         vef_index_profile_fn_kind_t helper_kind,
-                         std::string &error) {
+parse_profile(vef_index_profile_fn_kind_t function_kind,
+              vef_type_id function_return,
+              vef_index_profile_fn_kind_t helper_kind,
+              vef_type_id helper_return, std::string &error) {
   vef_index_profile_fn_binding_t fn = {};
   fn.name = "mytype_distance";
   fn.vdf = stub_vdf;
   fn.kind = function_kind;
-  fn.signature.return_type.id = VEF_TYPE_REAL;
+  fn.signature.return_type.id = function_return;
 
   vef_index_profile_fn_binding_t helper = {};
   helper.name = "mytype_helper";
   helper.vdf = stub_vdf;
   helper.kind = helper_kind;
-  helper.signature.return_type.id = VEF_TYPE_REAL;
+  helper.signature.return_type.id = helper_return;
 
   vef_index_profile_reg_t profile = {};
   profile.name = "mytype_hnsw";
@@ -1604,6 +1606,25 @@ parse_profile_with_kinds(vef_index_profile_fn_kind_t function_kind,
   ext_reg.unregister_func = nullptr;
   return villagesql::veb::parse_preview_capabilities(ext_reg, "my_ext", "1.0.0",
                                                      error);
+}
+
+// Parses an index profile with one function binding of function_kind and one
+// helper binding of helper_kind.
+static std::optional<villagesql::veb::ValidatedPreviewCapabilities>
+parse_profile_with_kinds(vef_index_profile_fn_kind_t function_kind,
+                         vef_index_profile_fn_kind_t helper_kind,
+                         std::string &error) {
+  return parse_profile(function_kind, VEF_TYPE_REAL, helper_kind, VEF_TYPE_REAL,
+                       error);
+}
+
+// Parses a profile with an ORDER function returning function_return and a
+// helper returning helper_return.
+static std::optional<villagesql::veb::ValidatedPreviewCapabilities>
+parse_profile_with_returns(vef_type_id function_return,
+                           vef_type_id helper_return, std::string &error) {
+  return parse_profile(VEF_INDEX_PROFILE_FN_KIND_ORDER, function_return,
+                       VEF_INDEX_PROFILE_FN_KIND_INVALID, helper_return, error);
 }
 
 // ORDER profile functions with INVALID helpers are accepted.
@@ -1649,6 +1670,35 @@ TEST_F(ValidatePreviewCapabilitiesTest, IndexProfileHelperWithKindFails) {
     EXPECT_FALSE(result.has_value());
     EXPECT_NE(error.find("helper 'mytype_helper'"), std::string::npos);
     EXPECT_NE(error.find("invalid kind"), std::string::npos);
+  }
+}
+
+// A helper may return STRING.
+TEST_F(ValidatePreviewCapabilitiesTest, IndexProfileStringHelperSucceeds) {
+  std::string error;
+  EXPECT_TRUE(parse_profile_with_returns(VEF_TYPE_REAL, VEF_TYPE_STRING, error)
+                  .has_value())
+      << error;
+}
+
+// A profile function must return REAL.
+TEST_F(ValidatePreviewCapabilitiesTest, IndexProfileStringFunctionFails) {
+  std::string error;
+  auto result =
+      parse_profile_with_returns(VEF_TYPE_STRING, VEF_TYPE_REAL, error);
+  EXPECT_FALSE(result.has_value());
+  EXPECT_NE(error.find("function 'mytype_distance'"), std::string::npos);
+  EXPECT_NE(error.find("other than REAL,"), std::string::npos);
+}
+
+// A helper returning anything but REAL or STRING fails validation.
+TEST_F(ValidatePreviewCapabilitiesTest, IndexProfileOtherHelperResultFails) {
+  for (vef_type_id type : {VEF_TYPE_INT, VEF_TYPE_CUSTOM, VEF_TYPE_BINARY}) {
+    std::string error;
+    auto result = parse_profile_with_returns(VEF_TYPE_REAL, type, error);
+    EXPECT_FALSE(result.has_value());
+    EXPECT_NE(error.find("helper 'mytype_helper'"), std::string::npos);
+    EXPECT_NE(error.find("other than REAL or STRING"), std::string::npos);
   }
 }
 

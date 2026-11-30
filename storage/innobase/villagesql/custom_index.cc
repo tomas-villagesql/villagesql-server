@@ -118,7 +118,7 @@ static void fill_custom_invalue(const vef_storage_col_data_t &col_data,
   }
 }
 
-static bool call_vdf(const vef_index_profile_fn_binding_t &binding,
+static void call_vdf(const vef_index_profile_fn_binding_t &binding,
                      const TypeContext *tc, const void *const *args,
                      uint32_t nargs, vef_vdf_result_t *vdf_result) {
   std::array<vef_invalue_t, MAX_PROFILE_FN_ARGS> invalues{};
@@ -137,7 +137,6 @@ static bool call_vdf(const vef_index_profile_fn_binding_t &binding,
   vdf_args.values = invalue_ptrs.data();
 
   binding.vdf(&ctx, &vdf_args, vdf_result);
-  return vdf_result->type == VEF_RESULT_VALUE;
 }
 
 static void call_profile_binding(const dict_index_t *index, uint32_t key_pos,
@@ -147,10 +146,11 @@ static void call_profile_binding(const dict_index_t *index, uint32_t key_pos,
   ut_a(binding.vdf != nullptr);
   ut_a(nargs == binding.signature.param_count);
   ut_a(nargs <= MAX_PROFILE_FN_ARGS);
-  // Only REAL is supported below; villagesql/veb/validate.cc rejects
-  // extension registrations with any other return type, so this holds for
-  // any binding that reached the dictionary cache.
-  ut_a(binding.signature.return_type.id == VEF_TYPE_REAL);
+  // villagesql/veb/validate.cc rejects extension registrations with any other
+  // return type, so this holds for any binding that reached the dictionary
+  // cache.
+  const vef_type_id return_type = binding.signature.return_type.id;
+  ut_a(return_type == VEF_TYPE_REAL || return_type == VEF_TYPE_STRING);
 
   const dict_col_t *col = index->get_field(key_pos)->col;
   ut_a(col->custom_column != nullptr);
@@ -160,20 +160,45 @@ static void call_profile_binding(const dict_index_t *index, uint32_t key_pos,
   char error_msg[Custom_index::ERROR_MSG_SIZE] = {};
   vef_vdf_result_t vdf_result{};
   vdf_result.error_msg = error_msg;
+  if (return_type == VEF_TYPE_STRING) {
+    const auto *str_result = static_cast<vef_storage_col_data_t *>(result);
+    ut_a(str_result->data != nullptr);
+    vdf_result.str_buf =
+        const_cast<char *>(reinterpret_cast<const char *>(str_result->data));
+    vdf_result.max_str_len = str_result->length;
+    vdf_result.alt_str_buf = nullptr;
+  }
 
   // binding.protocol is the minimum protocol the binding can be called at, so
   // this server must be new enough to meet it. veb/validate.cc has no
   // equivalent check, but every binding that reaches here came from an
   // extension the server already accepted at load time.
   ut_a(binding.protocol <= veb::vef_server_protocol_version);
-  bool ok = call_vdf(binding, tc, args, nargs, &vdf_result);
-  if (!ok) {
+  call_vdf(binding, tc, args, nargs, &vdf_result);
+  if (vdf_result.type == VEF_RESULT_WARNING ||
+      vdf_result.type == VEF_RESULT_ERROR) {
     error_msg[sizeof(error_msg) - 1] = '\0';
     ib::error(ER_VILLAGESQL_GENERIC_MESSAGE)
         << "Custom index function '" << binding.name
         << "' failed: " << error_msg;
   }
-  *static_cast<double *>(result) = vdf_result.real_value;
+  const bool has_value = vdf_result.type == VEF_RESULT_VALUE;
+
+  if (return_type == VEF_TYPE_REAL) {
+    *static_cast<double *>(result) = has_value ? vdf_result.real_value : 0.0;
+    return;
+  }
+  auto *str_result = static_cast<vef_storage_col_data_t *>(result);
+  if (!has_value) {
+    str_result->data = nullptr;
+    str_result->length = 0;
+  } else if (vdf_result.actual_len > str_result->length) {
+    // The text did not fit; the caller can call again with this length.
+    str_result->data = nullptr;
+    str_result->length = static_cast<uint32_t>(vdf_result.actual_len);
+  } else {
+    str_result->length = static_cast<uint32_t>(vdf_result.actual_len);
+  }
 }
 
 static void dispatch_profile_call(
@@ -187,6 +212,16 @@ static void dispatch_profile_call(
 
   const vef_index_profile_fn_binding_t *binding =
       find_fn_binding((profile->*bindings)(), fn_id);
+  // The ABI has no way to report a missing function to the caller, and
+  // profile functions cannot fail.
+  if (binding == nullptr) {
+    ib::fatal(UT_LOCATION_HERE, ER_VILLAGESQL_GENERIC_MESSAGE)
+        << "Index profile '" << profile->extension_name() << "."
+        << profile->profile_name() << "' has no "
+        << (bindings == &IndexProfileDescriptor::helpers ? "helper"
+                                                         : "function")
+        << " with fn_id " << fn_id;
+  }
 
   call_profile_binding(index, key_pos, *binding, args, nargs, result);
 }

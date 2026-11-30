@@ -153,11 +153,21 @@ typedef bool (*vef_index_col_data_to_ref_fn)(vef_index_ref_t index_ref,
 // It enumerates helper functions (e.g. distance, compare) each identified by a
 // uint32_t fn_id. This callback is the server's generic dispatcher for those
 // functions. key_pos is the 0-based index key column whose bound profile this
-// call dispatches fn_id through. The layouts of args (input array of nargs
-// elements) and result (output buffer) are defined by the specific function
-// registered at fn_id; the extension determines these conventions when it
-// registers the profile.
-// Profile functions are infallible.
+// call dispatches fn_id through.
+// args is an array of nargs pointers to vef_storage_col_data_t, each a value
+// of that key column's type as it is stored (data is NULL for SQL NULL).
+// result depends on the function's return type:
+//   REAL   - result points to a double.
+//   STRING - helpers only. result points to a vef_storage_col_data_t whose
+//            data the caller sets to a buffer of length bytes (data must not
+//            be NULL). The server
+//            writes the utf8mb4 text into the buffer and sets length to the
+//            text length. If the text does not fit, it sets data to NULL and
+//            length to the length needed, and the caller can call again with
+//            a larger buffer. If the function returns NULL or fails, it sets
+//            data to NULL and length to 0.
+// Profile functions are infallible: if one fails, the server logs the error
+// and a REAL result is 0.
 typedef void (*vef_index_profile_fn)(vef_index_ref_t index_ref,
                                      uint32_t key_pos, uint32_t fn_id,
                                      const void *const *args, uint32_t nargs,

@@ -1,0 +1,12 @@
+SET PERSIST vsql_allow_preview_extensions = ON;
+INSTALL EXTENSION vsql_index_test;
+CREATE TABLE t (id INT PRIMARY KEY, a dummy_type_vector,
+INDEX idx_a (a) USING EXTENDED(dummy_index_text));
+INSERT INTO t VALUES (1, '[1,2,3,4]');
+SELECT dummy_text_key_text(), dummy_text_null_text();
+dummy_text_key_text()	dummy_text_null_text()
+00000000000000000000000000000000	NULL
+DROP TABLE t;
+UNINSTALL EXTENSION vsql_index_test;
+SET PERSIST vsql_allow_preview_extensions = OFF;
+RESET PERSIST vsql_allow_preview_extensions;

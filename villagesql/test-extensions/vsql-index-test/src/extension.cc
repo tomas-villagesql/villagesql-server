@@ -52,6 +52,19 @@
 //   dummy_helper_fn   - A stub index function (DUMMY_VECTOR -> REAL) registered
 //                       via make_index_function and
 //                       with_helper<DUMMY_HELPER_FN>().
+//
+//   dummy_index_text - The same no-op hooks as DUMMY_HNSW, but storing only
+//                      row references (HAS_ROW_REF), with an insert that calls
+//                      its profile's STRING helper.
+//
+//   dummy_profile_text - The default profile binding dummy_index_text to
+//                   DUMMY_VECTOR, with a STRING helper (fn_id=1),
+//                   dummy_vector_text, returning the stored value in hex, and
+//                   one (fn_id=2), dummy_vector_null_text, returning NULL.
+//
+//   dummy_text_key_text, dummy_text_null_text - SQL VDFs (-> STRING)
+//                   returning what the last insert into a dummy_index_text
+//                   index got from each helper: the text, or "NULL".
 
 #include <villagesql/preview/index_builder.h>
 #include <villagesql/vsql.h>
@@ -60,7 +73,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <string>
 #include <string_view>
+#include <utility>
 
 using namespace vsql::preview_index_builder;
 
@@ -116,6 +132,49 @@ static bool dummy_insert(Ctx * /*ctx*/, const Index & /*index*/,
                          IndexScanKey::KeyPartData * /*pkey_columns*/,
                          IndexScanKey::KeyPartRef * /*key_ref*/, char * /*err*/,
                          uint32_t /*err_len*/) {
+  return false;
+}
+
+// fn_ids of the STRING helpers in dummy_profile_text.
+static constexpr uint32_t kTextHelper = 1;
+static constexpr uint32_t kNullTextHelper = 2;
+
+// What the last dummy_index_text insert got from each STRING helper.
+static std::mutex g_key_text_mutex;
+static std::string g_key_text;
+static std::string g_null_text;
+
+// Calls STRING helper fn_id on key, starting with a buffer too small for most
+// text, so that it also calls the helper again with the length the server
+// returned. Returns the text, or "NULL".
+static std::string helper_text(const Index &index, uint32_t fn_id,
+                               const IndexScanKey::KeyPartData &key) {
+  std::string buf(4, '\0');
+  IndexScanKey::KeyPartData text{
+      reinterpret_cast<const unsigned char *>(buf.data()),
+      static_cast<uint32_t>(buf.size())};
+  index.helper(0, fn_id, &text, key);
+  if (text.data == nullptr && text.length > 0) {
+    buf.resize(text.length);
+    text = {reinterpret_cast<const unsigned char *>(buf.data()),
+            static_cast<uint32_t>(buf.size())};
+    index.helper(0, fn_id, &text, key);
+  }
+  if (text.data == nullptr) return "NULL";
+  return std::string(reinterpret_cast<const char *>(text.data), text.length);
+}
+
+static bool text_insert(Ctx * /*ctx*/, const Index &index,
+                        Segment::TrxRef /*trx_ref*/,
+                        IndexScanKey::KeyPartData *key_columns,
+                        IndexScanKey::KeyPartData * /*pkey_columns*/,
+                        IndexScanKey::KeyPartRef * /*key_ref*/, char * /*err*/,
+                        uint32_t /*err_len*/) {
+  std::string text = helper_text(index, kTextHelper, key_columns[0]);
+  std::string null_text = helper_text(index, kNullTextHelper, key_columns[0]);
+  std::lock_guard<std::mutex> guard(g_key_text_mutex);
+  g_key_text = std::move(text);
+  g_null_text = std::move(null_text);
   return false;
 }
 
@@ -204,6 +263,8 @@ static constexpr const char kDummyProfileNone[] = "dummy_profile_hnsw_none";
 
 static constexpr const char kDummyHNSWFunc1[] = "dummy_l2_distance";
 static constexpr const char kDummyHNSWFunc2[] = "dummy_helper_fn";
+static constexpr const char kDummyText[] = "dummy_index_text";
+static constexpr const char kDummyProfileText[] = "dummy_profile_text";
 
 // ============================================================================
 // Vector type codec stubs (fixed 4-element float32, always returns "[0,0,0,0]")
@@ -310,6 +371,38 @@ static constexpr auto DUMMY_HNSW_INDEX =
         .build();
 // clang-format on
 
+// The DUMMY_HNSW hooks with row references only, and an insert that calls the
+// profile's STRING helper.
+// clang-format off
+static constexpr auto DUMMY_TEXT_INDEX =
+    make_index_type<kDummyText, DummyHNSWCtx>()
+        .lifecycle()
+            .create<&dummy_create>()
+            .load<&dummy_load>()
+            .drop<&dummy_drop>()
+
+        .dml()
+            .insert<&text_insert>()
+            .mark_delete<&dummy_mark_delete>()
+            .purge<&dummy_purge>()
+
+        .scan()
+            .begin<&dummy_begin>()
+            .position<&dummy_position>()
+            .fetch<&dummy_fetch>()
+            .validate<&dummy_validate>()
+            .save<&dummy_save>()
+            .restore<&dummy_restore>()
+            .end<&dummy_end>()
+
+        .global()
+            .capabilities(Index::Support::KNN)
+            .storage_props(Index::Storage::HAS_ROW_REF)
+            .options<DummyHNSWOptions, &dummy_parse_options>()
+
+        .build();
+// clang-format on
+
 // ============================================================================
 // Index function (stub)
 // ============================================================================
@@ -320,6 +413,36 @@ static void dummy_l2_distance_impl(vsql::CustomArg /*a*/, vsql::CustomArg /*b*/,
 
 static void dummy_helper_fn_impl(vsql::CustomArg /*a*/, vsql::RealResult out) {
   out.set(0.0);
+}
+
+static void dummy_vector_text_impl(vsql::CustomArg value,
+                                   vsql::StringResult out) {
+  if (value.is_null()) {
+    out.set_null();
+    return;
+  }
+  static constexpr char kDigits[] = "0123456789ABCDEF";
+  std::string hex;
+  for (const unsigned char c : value.value()) {
+    hex += kDigits[c >> 4];
+    hex += kDigits[c & 0xF];
+  }
+  out.set(hex);
+}
+
+static void dummy_text_key_text_impl(vsql::StringResult out) {
+  std::lock_guard<std::mutex> guard(g_key_text_mutex);
+  out.set(g_key_text);
+}
+
+static void dummy_vector_null_text_impl(vsql::CustomArg /*value*/,
+                                        vsql::StringResult out) {
+  out.set_null();
+}
+
+static void dummy_text_null_text_impl(vsql::StringResult out) {
+  std::lock_guard<std::mutex> guard(g_key_text_mutex);
+  out.set(g_null_text);
 }
 
 // DUMMY_L2_FN is a normal SQL VDF: it is registered as a callable SQL
@@ -339,6 +462,34 @@ static constexpr auto DUMMY_HELPER_FN =
         .returns(vsql::REAL)
         .param(DUMMY_VECTOR)
         .deterministic()
+        .build();
+
+static constexpr auto DUMMY_VECTOR_TEXT_FN =
+    make_index_function<&dummy_vector_text_impl>("dummy_vector_text")
+        .returns(vsql::STRING)
+        .param(DUMMY_VECTOR)
+        .deterministic()
+        .build();
+
+static constexpr auto DUMMY_VECTOR_NULL_TEXT_FN =
+    make_index_function<&dummy_vector_null_text_impl>("dummy_vector_null_text")
+        .returns(vsql::STRING)
+        .param(DUMMY_VECTOR)
+        .deterministic()
+        .build();
+
+static constexpr auto DUMMY_TEXT_NULL_TEXT_FN =
+    vsql::make_func<&dummy_text_null_text_impl>("dummy_text_null_text")
+        .returns(vsql::STRING)
+        .max_result_length(256)
+        .no_params()
+        .build();
+
+static constexpr auto DUMMY_TEXT_KEY_TEXT_FN =
+    vsql::make_func<&dummy_text_key_text_impl>("dummy_text_key_text")
+        .returns(vsql::STRING)
+        .max_result_length(256)
+        .no_params()
         .build();
 
 // ============================================================================
@@ -373,21 +524,34 @@ static const auto DUMMY_HNSW_NONE_PROFILE =
         .ordering(Index::Ordering::NONE)
         .build();
 
+static const auto DUMMY_TEXT_PROFILE =
+    make_index_profile(kDummyProfileText)
+        .for_type(kDummyVECTOR)
+        .using_index(kDummyText)
+        .with_helper<DUMMY_VECTOR_TEXT_FN>(kTextHelper)
+        .with_helper<DUMMY_VECTOR_NULL_TEXT_FN>(kNullTextHelper)
+        .ordering(Index::Ordering::ASC)
+        .default_for_type(true)
+        .build();
+
 // ============================================================================
 // Extension entry point
 // ============================================================================
 
-static auto INDEX_TYPE =
-    vsql::preview_index_builder::IndexTypeCapability().index_type(
-        DUMMY_HNSW_INDEX);
+static auto INDEX_TYPE = vsql::preview_index_builder::IndexTypeCapability()
+                             .index_type(DUMMY_HNSW_INDEX)
+                             .index_type(DUMMY_TEXT_INDEX);
 static auto INDEX_PROFILE =
     vsql::preview_index_builder::IndexProfileCapability()
         .index_profile(DUMMY_HNSW_L2_PROFILE)
         .index_profile(DUMMY_HNSW_DESC_PROFILE)
-        .index_profile(DUMMY_HNSW_NONE_PROFILE);
+        .index_profile(DUMMY_HNSW_NONE_PROFILE)
+        .index_profile(DUMMY_TEXT_PROFILE);
 
 VEF_GENERATE_ENTRY_POINTS(vsql::make_extension()
                               .func(DUMMY_L2_FN)
+                              .func(DUMMY_TEXT_KEY_TEXT_FN)
+                              .func(DUMMY_TEXT_NULL_TEXT_FN)
                               .with(INDEX_TYPE)
                               .with(INDEX_PROFILE)
                               .type(DUMMY_VECTOR))

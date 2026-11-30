@@ -421,14 +421,17 @@ std::optional<ValidatedPreviewCapabilities> parse_preview_capabilities(
                     error_out.c_str());
             return true;
           }
-          // TODO(villagesql-indexing): Lift this restriction once
-          // call_profile_binding() in custom_index.cc supports STRING/INT/
-          // CUSTOM results, not just REAL.
-          if (fn.signature.return_type.id != VEF_TYPE_REAL) {
+          // Profile functions return REAL, helpers REAL or STRING; see
+          // vef_index_profile_fn in abi/preview/index.h.
+          // TODO(villagesql-indexing): Support INT and CUSTOM results.
+          const vef_type_id return_type = fn.signature.return_type.id;
+          if (return_type != VEF_TYPE_REAL &&
+              !(is_helper && return_type == VEF_TYPE_STRING)) {
             error_out = std::string("index profile '") + profile.name +
                         "': " + kind + " '" + fn.name +
-                        "' has return type other than REAL, which is not yet "
-                        "supported for index profile/helper functions";
+                        "' has return type other than " +
+                        (is_helper ? "REAL or STRING" : "REAL") +
+                        ", which is not yet supported";
             LogVSQL(ERROR_LEVEL, "Extension '%s': %s", extension_name.c_str(),
                     error_out.c_str());
             return true;

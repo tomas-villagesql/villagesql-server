@@ -1,0 +1,21 @@
+# STRING index profile helpers.
+#
+# dummy_index_text calls two STRING helpers of its profile on every key it
+# inserts, each starting with a 4-byte buffer, so a call is repeated with the
+# length the server returns. For the last insert, dummy_text_key_text() returns
+# what dummy_vector_text returned, the stored dummy_type_vector value (16 zero
+# bytes) in hex, and dummy_text_null_text() what dummy_vector_null_text
+# returned: NULL, which the index reports as "NULL".
+
+SET PERSIST vsql_allow_preview_extensions = ON;
+INSTALL EXTENSION vsql_index_test;
+
+CREATE TABLE t (id INT PRIMARY KEY, a dummy_type_vector,
+  INDEX idx_a (a) USING EXTENDED(dummy_index_text));
+INSERT INTO t VALUES (1, '[1,2,3,4]');
+SELECT dummy_text_key_text(), dummy_text_null_text();
+DROP TABLE t;
+
+UNINSTALL EXTENSION vsql_index_test;
+SET PERSIST vsql_allow_preview_extensions = OFF;
+RESET PERSIST vsql_allow_preview_extensions;
