@@ -496,6 +496,11 @@ bool Custom_index::purge_check(const dict_index_t *index, const dtuple_t *) {
 bool Custom_index::needs_clustered_access(const dict_index_t *index,
                                           const row_prebuilt_t *prebuilt) {
   if (!is_custom(index)) return false;
+  // An index without key data cannot supply the row's column values.
+  if (index->custom_index->interface().storage_props &
+      VEF_INDEX_STORAGE_NO_KEY_DATA) {
+    return true;
+  }
   // A locking read must lock the clustered index record, as a custom index
   // entry cannot be locked.
   return prebuilt->select_lock_type != LOCK_NONE;

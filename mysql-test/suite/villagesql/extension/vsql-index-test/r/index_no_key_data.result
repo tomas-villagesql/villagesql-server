@@ -1,0 +1,41 @@
+SET PERSIST vsql_allow_preview_extensions = ON;
+INSTALL EXTENSION vsql_index_test;
+CREATE TABLE t (id INT PRIMARY KEY, a dummy_type_text,
+INDEX idx_a (a) USING EXTENDED(dummy_index_mem));
+CREATE TABLE n (id INT PRIMARY KEY, a dummy_type_text,
+INDEX idx_a (a) USING EXTENDED(dummy_index_mem_nokey));
+INSERT INTO t VALUES (1, 'one'), (2, 'two'), (3, 'three');
+INSERT INTO n VALUES (1, 'one'), (2, 'two'), (3, 'three');
+# The KNN scan serves both queries
+EXPLAIN FORMAT=TREE
+SELECT id, a FROM t ORDER BY dummy_text_distance(a, 'x') LIMIT 10;
+EXPLAIN
+-> Limit: 10 row(s)  (cost=COST rows=ROWS)
+    -> Index KNN scan on t using idx_a (a <-> 'x'), limit 10  (cost=COST rows=ROWS)
+
+EXPLAIN FORMAT=TREE
+SELECT id, a FROM n ORDER BY dummy_text_distance(a, 'x') LIMIT 10;
+EXPLAIN
+-> Limit: 10 row(s)  (cost=COST rows=ROWS)
+    -> Index KNN scan on n using idx_a (a <-> 'x'), limit 10  (cost=COST rows=ROWS)
+
+SELECT id, a FROM t ORDER BY dummy_text_distance(a, 'x') LIMIT 10;
+id	a
+1	one
+2	two
+3	three
+SELECT id, a FROM n ORDER BY dummy_text_distance(a, 'x') LIMIT 10;
+id	a
+1	one
+2	two
+3	three
+SELECT id, a FROM n ORDER BY dummy_text_distance(a, 'x') LIMIT 10 FOR UPDATE;
+id	a
+1	one
+2	two
+3	three
+DROP TABLE t;
+DROP TABLE n;
+UNINSTALL EXTENSION vsql_index_test;
+SET PERSIST vsql_allow_preview_extensions = OFF;
+RESET PERSIST vsql_allow_preview_extensions;

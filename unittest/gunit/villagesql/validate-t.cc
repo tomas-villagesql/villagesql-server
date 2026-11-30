@@ -1652,4 +1652,59 @@ TEST_F(ValidatePreviewCapabilitiesTest, IndexProfileHelperWithKindFails) {
   }
 }
 
+// Parses one index type whose interface declares storage_props.
+static std::optional<villagesql::veb::ValidatedPreviewCapabilities>
+parse_index_type_with_props(vef_index_storage_t storage_props,
+                            std::string &error) {
+  vef_type_index_intf_t intf = make_index_intf();
+  intf.storage_props = storage_props;
+  vef_index_type_reg_t entry = {};
+  entry.name = "HNSW";
+  entry.intf = &intf;
+
+  vef_preview_index_type_ext_desc_t ext_desc = {};
+  ext_desc.version = VEF_PREVIEW_INDEX_TYPE_ABI_VERSION;
+  ext_desc.count = 1;
+  ext_desc.types = &entry;
+
+  vef_required_capability_t cap = {};
+  cap.name = VEF_PREVIEW_INDEX_TYPE_NAME;
+  cap.capability_config = &ext_desc;
+
+  vef_registration_t reg = {};
+  reg.required_capability_count = 1;
+  reg.required_capabilities = &cap;
+
+  villagesql::veb::ExtensionRegistration ext_reg;
+  ext_reg.registration = &reg;
+  ext_reg.negotiated_protocol = VEF_PROTOCOL_3;
+  ext_reg.dlhandle = nullptr;
+  ext_reg.unregister_func = nullptr;
+  return villagesql::veb::parse_preview_capabilities(ext_reg, "my_ext", "1.0.0",
+                                                     error);
+}
+
+// NO_KEY_DATA is accepted with HAS_ROW_REF, alone or with REF_LOOKUP.
+TEST_F(ValidatePreviewCapabilitiesTest, IndexTypeNoKeyDataSucceeds) {
+  for (vef_index_storage_t props :
+       {VEF_INDEX_STORAGE_HAS_ROW_REF | VEF_INDEX_STORAGE_NO_KEY_DATA,
+        VEF_INDEX_STORAGE_HAS_ROW_REF | VEF_INDEX_STORAGE_REF_LOOKUP |
+            VEF_INDEX_STORAGE_NO_KEY_DATA}) {
+    std::string error;
+    EXPECT_TRUE(parse_index_type_with_props(props, error).has_value()) << error;
+  }
+}
+
+// NO_KEY_DATA without HAS_ROW_REF, or with HAS_COLUMN_REF, fails validation.
+TEST_F(ValidatePreviewCapabilitiesTest, IndexTypeNoKeyDataMisuseFails) {
+  for (vef_index_storage_t props :
+       {VEF_INDEX_STORAGE_HAS_COLUMN_REF | VEF_INDEX_STORAGE_NO_KEY_DATA,
+        VEF_INDEX_STORAGE_HAS_COLUMN_REF | VEF_INDEX_STORAGE_HAS_ROW_REF |
+            VEF_INDEX_STORAGE_NO_KEY_DATA}) {
+    std::string error;
+    EXPECT_FALSE(parse_index_type_with_props(props, error).has_value());
+    EXPECT_NE(error.find("NO_KEY_DATA"), std::string::npos) << error;
+  }
+}
+
 }  // namespace villagesql_unittest

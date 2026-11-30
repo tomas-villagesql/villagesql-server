@@ -371,6 +371,7 @@ class Index {
     HAS_COLUMN_REF = VEF_INDEX_STORAGE_HAS_COLUMN_REF,
     HAS_ROW_REF = VEF_INDEX_STORAGE_HAS_ROW_REF,
     REF_LOOKUP = VEF_INDEX_STORAGE_REF_LOOKUP,
+    NO_KEY_DATA = VEF_INDEX_STORAGE_NO_KEY_DATA,
   };
 
   // Ordering flags for use with make_index_profile().ordering(). Can be
@@ -802,6 +803,11 @@ inline constexpr bool always_false = false;
 // storage_props value that has neither HAS_ROW_REF nor HAS_COLUMN_REF.
 void IndexTypeBuilder_storage_props_must_set_row_or_column_ref();
 
+// IndexTypeBuilder_storage_props_no_key_data_needs_row_ref_only appears in the
+// compiler diagnostic when NO_KEY_DATA is set without HAS_ROW_REF or together
+// with HAS_COLUMN_REF.
+void IndexTypeBuilder_storage_props_no_key_data_needs_row_ref_only();
+
 // Descriptor returned by GlobalBuilder::build(). Passed to
 // IndexTypeCapability::index_type() and registered via make_extension().with().
 struct IndexTypeDesc {
@@ -1136,6 +1142,11 @@ class GlobalBuilder {
       if (!(intf_.storage_props & (VEF_INDEX_STORAGE_HAS_ROW_REF |
                                    VEF_INDEX_STORAGE_HAS_COLUMN_REF))) {
         IndexTypeBuilder_storage_props_must_set_row_or_column_ref();
+      }
+      if ((intf_.storage_props & VEF_INDEX_STORAGE_NO_KEY_DATA) &&
+          (!(intf_.storage_props & VEF_INDEX_STORAGE_HAS_ROW_REF) ||
+           (intf_.storage_props & VEF_INDEX_STORAGE_HAS_COLUMN_REF))) {
+        IndexTypeBuilder_storage_props_no_key_data_needs_row_ref_only();
       }
     }
     vef_type_index_intf_t intf = intf_;

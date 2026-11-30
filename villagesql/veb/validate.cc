@@ -331,6 +331,19 @@ std::optional<ValidatedPreviewCapabilities> parse_preview_capabilities(
         return std::nullopt;
       }
 
+      // An index without key data identifies rows only by primary key.
+      const vef_index_storage_t props = intf->storage_props;
+      if ((props & VEF_INDEX_STORAGE_NO_KEY_DATA) != 0 &&
+          ((props & VEF_INDEX_STORAGE_HAS_ROW_REF) == 0 ||
+           (props & VEF_INDEX_STORAGE_HAS_COLUMN_REF) != 0)) {
+        error_out = std::string("index type '") + reg_entry.name +
+                    "': NO_KEY_DATA requires HAS_ROW_REF and excludes "
+                    "HAS_COLUMN_REF";
+        LogVSQL(ERROR_LEVEL, "Extension '%s': %s", extension_name.c_str(),
+                error_out.c_str());
+        return std::nullopt;
+      }
+
       result.index_types.emplace_back(
           IndexTypeDescriptorKey(reg_entry.name, extension_name,
                                  extension_version),

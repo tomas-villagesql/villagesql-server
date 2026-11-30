@@ -181,8 +181,8 @@ class Custom_index {
   static bool has_pending_entry(const dict_table_t *table,
                                 const dict_col_t *col, Custom_column::Ref ref);
 
-  // Returns true if a scan on index with prebuilt's lock type must also read
-  // the clustered index.
+  // Returns true if a scan on index must also read the clustered index: always
+  // for an index without key data, else for a locking read.
   static bool needs_clustered_access(const dict_index_t *index,
                                      const row_prebuilt_t *prebuilt);
 

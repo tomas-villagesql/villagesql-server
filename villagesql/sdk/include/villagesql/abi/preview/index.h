@@ -88,6 +88,13 @@ typedef uint32_t vef_index_storage_t;
 // live in this sense and must retain their unique key_ref until purged.
 // The extension must guarantee this invariant.
 #define VEF_INDEX_STORAGE_REF_LOOKUP ((vef_index_storage_t)1u << 2)
+// Index entries do not keep the values of their key columns, and hold no
+// column reference: an entry identifies its row only by the primary key.
+// scan_fetch fills only the primary key columns (and key_ref with
+// VEF_INDEX_STORAGE_REF_LOOKUP), and the server reads every row it returns
+// from the clustered index. Requires VEF_INDEX_STORAGE_HAS_ROW_REF; cannot be
+// combined with VEF_INDEX_STORAGE_HAS_COLUMN_REF.
+#define VEF_INDEX_STORAGE_NO_KEY_DATA ((vef_index_storage_t)1u << 3)
 
 // Opaque index descriptor reference from MySQL/InnoDB
 typedef void *vef_index_ref_t;
@@ -477,8 +484,8 @@ typedef bool (*vef_type_index_scan_position_func_t)(
 //   key_columns  - Caller-allocated array of index_ctx->num_key_columns
 //                  vef_storage_col_data_t structs; the extension sets each
 //                  data pointer and length to the key data at this position.
-//                  Filled only when VEF_INDEX_STORAGE_HAS_COLUMN_REF is not
-//                  set.
+//                  Filled only when neither VEF_INDEX_STORAGE_HAS_COLUMN_REF
+//                  nor VEF_INDEX_STORAGE_NO_KEY_DATA is set.
 //   pkey_columns - Caller-allocated array of
 //                  index_ctx->num_primary_key_columns vef_storage_col_data_t
 //                  structs; the extension sets each data pointer and length

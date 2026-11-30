@@ -1,0 +1,35 @@
+# An index type that declares NO_KEY_DATA returns only the primary key from a
+# scan, and the server reads every row it returns from the clustered index.
+#
+# dummy_index_mem keeps its key values and returns them from fetch.
+# dummy_index_mem_nokey declares NO_KEY_DATA, and its fetch fills the key with
+# "not from the row", which the server must not use. Both serve a KNN query
+# whose columns the index covers: the indexed column and the primary key.
+
+SET PERSIST vsql_allow_preview_extensions = ON;
+INSTALL EXTENSION vsql_index_test;
+
+CREATE TABLE t (id INT PRIMARY KEY, a dummy_type_text,
+  INDEX idx_a (a) USING EXTENDED(dummy_index_mem));
+CREATE TABLE n (id INT PRIMARY KEY, a dummy_type_text,
+  INDEX idx_a (a) USING EXTENDED(dummy_index_mem_nokey));
+INSERT INTO t VALUES (1, 'one'), (2, 'two'), (3, 'three');
+INSERT INTO n VALUES (1, 'one'), (2, 'two'), (3, 'three');
+
+--echo # The KNN scan serves both queries
+--replace_regex /\(cost=[0-9.e+-]+ rows=[0-9.e+-]+\)/(cost=COST rows=ROWS)/
+EXPLAIN FORMAT=TREE
+SELECT id, a FROM t ORDER BY dummy_text_distance(a, 'x') LIMIT 10;
+--replace_regex /\(cost=[0-9.e+-]+ rows=[0-9.e+-]+\)/(cost=COST rows=ROWS)/
+EXPLAIN FORMAT=TREE
+SELECT id, a FROM n ORDER BY dummy_text_distance(a, 'x') LIMIT 10;
+
+SELECT id, a FROM t ORDER BY dummy_text_distance(a, 'x') LIMIT 10;
+SELECT id, a FROM n ORDER BY dummy_text_distance(a, 'x') LIMIT 10;
+SELECT id, a FROM n ORDER BY dummy_text_distance(a, 'x') LIMIT 10 FOR UPDATE;
+
+DROP TABLE t;
+DROP TABLE n;
+UNINSTALL EXTENSION vsql_index_test;
+SET PERSIST vsql_allow_preview_extensions = OFF;
+RESET PERSIST vsql_allow_preview_extensions;
