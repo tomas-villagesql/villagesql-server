@@ -1,0 +1,2 @@
+--innodb-redo-log-capacity=8M
+--innodb-log-buffer-size=1M

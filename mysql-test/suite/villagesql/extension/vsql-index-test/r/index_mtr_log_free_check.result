@@ -1,0 +1,20 @@
+call mtr.add_suppression("Redo log is running out of free space");
+call mtr.add_suppression("Out of space in the redo log");
+SET PERSIST vsql_allow_preview_extensions = ON;
+INSTALL EXTENSION vsql_index_test;
+CREATE TABLE t (id INT PRIMARY KEY, v dummy_type_vector);
+ALTER TABLE t ADD INDEX idx (v dummy_profile_redo)
+USING EXTENDED(dummy_index_redo) WITH (page_writes = 1000);
+# Stop page flushing and checkpoints
+SET GLOBAL DEBUG = '+d,syncpoint_log_writer_entered_extra_margin';
+INSERT INTO t VALUES (1, '[0,0,0,0]');
+SET DEBUG_SYNC = 'now WAIT_FOR reached_log_writer_entered_extra_margin TIMEOUT 30';
+Warnings:
+Warning	1639	debug sync point wait timed out
+# Kill and restart
+ERROR HY000: Lost connection to MySQL server during query
+include/assert.inc [The log writer did not enter its extra margin]
+DROP TABLE t;
+UNINSTALL EXTENSION vsql_index_test;
+SET PERSIST vsql_allow_preview_extensions = OFF;
+RESET PERSIST vsql_allow_preview_extensions;

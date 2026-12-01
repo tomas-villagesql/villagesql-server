@@ -52,8 +52,18 @@
 //   dummy_helper_fn   - A stub index function (DUMMY_VECTOR -> REAL) registered
 //                       via make_index_function and
 //                       with_helper<DUMMY_HELPER_FN>().
+//
+//   dummy_index_redo  - A row-reference index type that writes redo through its
+//                       own mini-transactions. create() makes a one-segment
+//                       store; each insert() rewrites the data area of its root
+//                       page WITH (page_writes = N) times, one mini-transaction
+//                       per write. Other hooks are stubs.
+//
+//   dummy_profile_redo - A non-default profile binding dummy_index_redo to
+//                        DUMMY_VECTOR.
 
 #include <villagesql/preview/index_builder.h>
+#include <villagesql/preview/storage_builder.h>
 #include <villagesql/vsql.h>
 
 #include <cstddef>
@@ -192,6 +202,159 @@ static void dummy_end(Index::Cursor *cursor) {
 }
 
 // ============================================================================
+// dummy_index_redo
+// ============================================================================
+
+namespace storage = vsql::preview_storage;
+
+struct RedoOptions {
+  uint32_t page_writes = 0;
+};
+
+// The index's own store: one segment, whose root page insert() rewrites.
+struct RedoCtx {
+  Space::Ref space = 0;
+  Segment::PageRef root_page = storage::Page::INVALID_REF;
+};
+
+using RedoStorageCtx = Index::StorageCtx<RedoCtx>;
+
+static bool redo_parse_options(const vef_index_param_t *params, uint32_t count,
+                               RedoOptions *out, char *error_msg,
+                               uint32_t error_msg_len) {
+  *out = RedoOptions{};
+  for (uint32_t i = 0; i < count; ++i) {
+    if (strcmp(params[i].key, "page_writes") != 0) {
+      snprintf(error_msg, error_msg_len, "unknown option '%s'", params[i].key);
+      return true;
+    }
+    char *end;
+    unsigned long v = strtoul(params[i].value, &end, 10);
+    if (*end != '\0' || v > 1000000) {
+      snprintf(error_msg, error_msg_len,
+               "page_writes must be an integer <= 1000000, got '%s'",
+               params[i].value);
+      return true;
+    }
+    out->page_writes = static_cast<uint32_t>(v);
+  }
+  return false;
+}
+
+static Index::StorageRef redo_encode_ref(Space::Ref space,
+                                         Segment::PageRef root) {
+  return (static_cast<Index::StorageRef>(space) << 32) | root;
+}
+
+static bool redo_create(RedoStorageCtx *ctx, const Index & /*index*/,
+                        Space::Ref space, Segment::TrxRef trx, char *err,
+                        uint32_t err_len) {
+  Segment::PageRef root_page;
+  if (Segment::create(space, 1, trx, root_page) != storage::Error::SUCCESS) {
+    snprintf(err, err_len, "dummy_index_redo: segment create failed");
+    return true;
+  }
+  ctx->user()->space = space;
+  ctx->user()->root_page = root_page;
+  ctx->set_ref(redo_encode_ref(space, root_page));
+  return false;
+}
+
+static bool redo_load(RedoStorageCtx *ctx, const Index & /*index*/,
+                      Index::StorageRef storage_ref, char * /*err*/,
+                      uint32_t /*err_len*/) {
+  ctx->user()->space = static_cast<Space::Ref>(storage_ref >> 32);
+  ctx->user()->root_page =
+      static_cast<Segment::PageRef>(storage_ref & 0xFFFFFFFF);
+  ctx->set_ref(storage_ref);
+  return false;
+}
+
+static bool redo_drop(RedoStorageCtx *ctx, const Index & /*index*/,
+                      Segment::TrxRef trx, char *err, uint32_t err_len) {
+  if (Segment::drop(ctx->user()->space, trx, ctx->user()->root_page) !=
+      storage::Error::SUCCESS) {
+    snprintf(err, err_len, "dummy_index_redo: segment drop failed");
+    return true;
+  }
+  return false;
+}
+
+// Rewrites the data area of the root page, after the segment header,
+// page_writes times. Each write is its own mini-transaction started by the
+// extension.
+static bool redo_insert(RedoStorageCtx *ctx, const Index &index,
+                        Segment::TrxRef /*trx_ref*/,
+                        IndexScanKey::KeyPartData * /*key_columns*/,
+                        IndexScanKey::KeyPartData * /*pkey_columns*/,
+                        IndexScanKey::KeyPartRef * /*key_ref*/, char *err,
+                        uint32_t err_len) {
+  static unsigned char fill[65536];
+  const RedoOptions *options = index.options<RedoOptions>();
+  const uint32_t page_writes = options != nullptr ? options->page_writes : 0;
+  const storage::Page::Offset offset = storage::Page::HEADER_SIZE +
+                                       Segment::NUM_SEGMENTS_SIZE +
+                                       Segment::HEADER_SIZE;
+
+  for (uint32_t i = 0; i < page_writes; ++i) {
+    MtrCtx mtr;
+    MtrCtx::Ref mtr_ref = mtr.start();
+    if (mtr_ref == nullptr) {
+      snprintf(err, err_len, "dummy_index_redo: mtr start failed");
+      return true;
+    }
+    storage::Page root;
+    if (root.load(ctx->user()->space, ctx->user()->root_page,
+                  storage::Page::Latch::EXCLUSIVE,
+                  mtr_ref) != storage::Error::SUCCESS) {
+      mtr.commit();
+      snprintf(err, err_len, "dummy_index_redo: root page load failed");
+      return true;
+    }
+    const size_t len =
+        root.data_size() - Segment::NUM_SEGMENTS_SIZE - Segment::HEADER_SIZE;
+    if (len > sizeof(fill)) {
+      mtr.commit();
+      snprintf(err, err_len, "dummy_index_redo: page too large");
+      return true;
+    }
+    memset(fill, static_cast<int>(i & 0xFF), len);
+    root.write_string(offset, fill, len, mtr_ref);
+    mtr.commit();
+  }
+  return false;
+}
+
+static bool redo_mark_delete(RedoStorageCtx * /*ctx*/, const Index & /*index*/,
+                             Segment::TrxRef /*trx_ref*/,
+                             IndexScanKey::KeyPartRef * /*key_ref*/,
+                             IndexScanKey::KeyPartData * /*key_columns*/,
+                             IndexScanKey::KeyPartData * /*pkey_columns*/,
+                             bool /*delete_mark*/, char * /*err*/,
+                             uint32_t /*err_len*/) {
+  return false;
+}
+
+static bool redo_purge(RedoStorageCtx * /*ctx*/, const Index & /*index*/,
+                       Segment::TrxRef /*trx_ref*/,
+                       IndexScanKey::KeyPartRef * /*key_ref*/,
+                       IndexScanKey::KeyPartData * /*key_columns*/,
+                       IndexScanKey::KeyPartData * /*pkey_columns*/,
+                       char * /*err*/, uint32_t /*err_len*/) {
+  return false;
+}
+
+static bool redo_begin(RedoStorageCtx * /*ctx*/, const Index & /*index*/,
+                       MtrCtx::Ref /*mctx*/,
+                       const IndexScanDesc & /*scan_desc*/,
+                       Index::Cursor *cursor, bool *eof, char * /*err*/,
+                       uint32_t /*err_len*/) {
+  *cursor = new DummyCursor{};
+  *eof = true;
+  return false;
+}
+
+// ============================================================================
 // Index type registration
 // ============================================================================
 
@@ -201,6 +364,9 @@ static constexpr const char kDummyHNSW[] = "dummy_index_hnsw";
 static constexpr const char kDummyProfileL2[] = "dummy_profile_hnsw_l2";
 static constexpr const char kDummyProfileDesc[] = "dummy_profile_hnsw_desc";
 static constexpr const char kDummyProfileNone[] = "dummy_profile_hnsw_none";
+
+static constexpr const char kDummyRedo[] = "dummy_index_redo";
+static constexpr const char kDummyProfileRedo[] = "dummy_profile_redo";
 
 static constexpr const char kDummyHNSWFunc1[] = "dummy_l2_distance";
 static constexpr const char kDummyHNSWFunc2[] = "dummy_helper_fn";
@@ -308,6 +474,34 @@ static constexpr auto DUMMY_HNSW_INDEX =
             .options<DummyHNSWOptions, &dummy_parse_options>()
 
         .build();
+
+static constexpr auto DUMMY_REDO_INDEX =
+    make_index_type<kDummyRedo, RedoCtx>()
+        .lifecycle()
+            .create<&redo_create>()
+            .load<&redo_load>()
+            .drop<&redo_drop>()
+
+        .dml()
+            .insert<&redo_insert>()
+            .mark_delete<&redo_mark_delete>()
+            .purge<&redo_purge>()
+
+        .scan()
+            .begin<&redo_begin>()
+            .position<&dummy_position>()
+            .fetch<&dummy_fetch>()
+            .validate<&dummy_validate>()
+            .save<&dummy_save>()
+            .restore<&dummy_restore>()
+            .end<&dummy_end>()
+
+        .global()
+            .capabilities(Index::Support::KNN)
+            .storage_props(Index::Storage::HAS_ROW_REF)
+            .options<RedoOptions, &redo_parse_options>()
+
+        .build();
 // clang-format on
 
 // ============================================================================
@@ -373,21 +567,35 @@ static const auto DUMMY_HNSW_NONE_PROFILE =
         .ordering(Index::Ordering::NONE)
         .build();
 
+static const auto DUMMY_REDO_PROFILE =
+    make_index_profile(kDummyProfileRedo)
+        .for_type(kDummyVECTOR)
+        .using_index(kDummyRedo)
+        .with_function<DUMMY_L2_FN>(1, FunctionKind::Order)
+        .with_helper<DUMMY_HELPER_FN>(1)
+        .ordering(Index::Ordering::ASC)
+        .build();
+
 // ============================================================================
 // Extension entry point
 // ============================================================================
 
-static auto INDEX_TYPE =
-    vsql::preview_index_builder::IndexTypeCapability().index_type(
-        DUMMY_HNSW_INDEX);
+static auto INDEX_TYPE = vsql::preview_index_builder::IndexTypeCapability()
+                             .index_type(DUMMY_HNSW_INDEX)
+                             .index_type(DUMMY_REDO_INDEX);
 static auto INDEX_PROFILE =
     vsql::preview_index_builder::IndexProfileCapability()
         .index_profile(DUMMY_HNSW_L2_PROFILE)
         .index_profile(DUMMY_HNSW_DESC_PROFILE)
-        .index_profile(DUMMY_HNSW_NONE_PROFILE);
+        .index_profile(DUMMY_HNSW_NONE_PROFILE)
+        .index_profile(DUMMY_REDO_PROFILE);
+
+// dummy_index_redo uses the InnoDB storage API.
+static auto STORAGE = vsql::preview_storage_builder::StorageCapability{};
 
 VEF_GENERATE_ENTRY_POINTS(vsql::make_extension()
                               .func(DUMMY_L2_FN)
+                              .with(STORAGE)
                               .with(INDEX_TYPE)
                               .with(INDEX_PROFILE)
                               .type(DUMMY_VECTOR))

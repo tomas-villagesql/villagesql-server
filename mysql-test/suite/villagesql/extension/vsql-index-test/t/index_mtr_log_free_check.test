@@ -1,0 +1,61 @@
+# Redo written by an index type through its own mini-transactions. Server
+# code calls log_free_check() before a mini-transaction, so that a thread
+# waits for free space in the redo log before it writes. A mini-transaction
+# an extension starts through the storage API must do the same.
+#
+# With page flushing and checkpoints stopped, an INSERT makes
+# dummy_index_redo write about 16 MB of redo through its own
+# mini-transactions, twice the redo log capacity. The INSERT must wait for
+# free space. The log writer must not enter its extra margin, which it only
+# reaches when threads write without the check.
+#
+# The INSERT cannot finish while checkpoints are stopped, so the test ends
+# by killing and restarting the server.
+#
+# Types used from vsql_index_test:
+#   dummy_index_redo   - writes the data area of a page WITH (page_writes = N)
+#                        times per insert, one mini-transaction per write
+#   dummy_profile_redo - its profile for dummy_type_vector
+
+--source include/have_debug.inc
+--source include/have_debug_sync.inc
+
+call mtr.add_suppression("Redo log is running out of free space");
+call mtr.add_suppression("Out of space in the redo log");
+
+SET PERSIST vsql_allow_preview_extensions = ON;
+INSTALL EXTENSION vsql_index_test;
+
+CREATE TABLE t (id INT PRIMARY KEY, v dummy_type_vector);
+ALTER TABLE t ADD INDEX idx (v dummy_profile_redo)
+  USING EXTENDED(dummy_index_redo) WITH (page_writes = 1000);
+
+--echo # Stop page flushing and checkpoints
+--disable_query_log
+--source ../mysql-test/suite/innodb/include/stop_dirty_page_flushing_and_redo_log_truncating.inc
+--enable_query_log
+SET GLOBAL DEBUG = '+d,syncpoint_log_writer_entered_extra_margin';
+
+--connect(con1,localhost,root,,test)
+--send INSERT INTO t VALUES (1, '[0,0,0,0]')
+
+--connection default
+SET DEBUG_SYNC = 'now WAIT_FOR reached_log_writer_entered_extra_margin TIMEOUT 30';
+--let $timed_out = `SELECT @@warning_count`
+
+--source include/kill_and_restart_mysqld.inc
+
+--connection con1
+--error 2013
+--reap
+--disconnect con1
+--connection default
+
+--let $assert_text = The log writer did not enter its extra margin
+--let $assert_cond = $timed_out = 1
+--source include/assert.inc
+
+DROP TABLE t;
+UNINSTALL EXTENSION vsql_index_test;
+SET PERSIST vsql_allow_preview_extensions = OFF;
+RESET PERSIST vsql_allow_preview_extensions;
