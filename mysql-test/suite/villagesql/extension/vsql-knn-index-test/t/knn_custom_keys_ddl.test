@@ -1,0 +1,88 @@
+# A table's custom indexes are recorded with its share when the share is
+# loaded. Adding, dropping, rebuilding and renaming must each leave a share
+# that knows its custom indexes: a KNN query uses the index exactly when one
+# exists. Debug builds also check the record against every key on each use.
+#
+# A custom index is only created or rebuilt on an empty table here, since
+# building one over existing rows is not supported yet.
+
+INSTALL EXTENSION vsql_knn_index_test;
+
+CREATE TABLE t (
+  id INT PRIMARY KEY,
+  v  KVECTOR
+);
+let $rows = INSERT INTO t VALUES
+  (1, '[1,0,0,0]'),
+  (2, '[0,1,0,0]'),
+  (3, '[0,0,1,0]'),
+  (4, '[1,1,0,0]'),
+  (5, '[2,0,0,0]');
+eval $rows;
+
+let $knn = SELECT id FROM t
+  ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+
+--echo # No custom index: a sort.
+--replace_regex /cost=[0-9.e+-]+/cost=COST/ /rows=[0-9.e+-]+/rows=ROWS/
+eval EXPLAIN FORMAT=tree $knn;
+eval $knn;
+
+PREPARE p FROM 'SELECT id FROM t ORDER BY vsql_knn_index_test.kvec_l2_distance(v, ?) LIMIT 3';
+SET @q = '[1,0,0,0]';
+EXECUTE p USING @q;
+
+--echo # CREATE INDEX: a KNN scan, also for the prepared statement.
+DELETE FROM t;
+CREATE INDEX idx_v ON t (v) USING EXTENDED(vsql_knn_index_test.kvec_l2);
+eval $rows;
+--replace_regex /cost=[0-9.e+-]+/cost=COST/ /rows=[0-9.e+-]+/rows=ROWS/
+eval EXPLAIN FORMAT=tree $knn;
+eval $knn;
+EXECUTE p USING @q;
+
+--echo # A second, ordinary index: the custom one is still found.
+ALTER TABLE t ADD INDEX idx_id (id);
+--replace_regex /cost=[0-9.e+-]+/cost=COST/ /rows=[0-9.e+-]+/rows=ROWS/
+eval EXPLAIN FORMAT=tree $knn;
+eval $knn;
+
+--echo # Dropping the ordinary index before it changes the custom index's key
+--echo # number.
+ALTER TABLE t DROP INDEX idx_id;
+--replace_regex /cost=[0-9.e+-]+/cost=COST/ /rows=[0-9.e+-]+/rows=ROWS/
+eval EXPLAIN FORMAT=tree $knn;
+
+--echo # A rebuild keeps it.
+DELETE FROM t;
+ALTER TABLE t FORCE;
+eval $rows;
+--replace_regex /cost=[0-9.e+-]+/cost=COST/ /rows=[0-9.e+-]+/rows=ROWS/
+eval EXPLAIN FORMAT=tree $knn;
+eval $knn;
+
+--echo # A rename keeps it.
+RENAME TABLE t TO t2;
+RENAME TABLE t2 TO t;
+--replace_regex /cost=[0-9.e+-]+/cost=COST/ /rows=[0-9.e+-]+/rows=ROWS/
+eval EXPLAIN FORMAT=tree $knn;
+eval $knn;
+
+--echo # DROP INDEX: a sort again, also for the prepared statement.
+DROP INDEX idx_v ON t;
+--replace_regex /cost=[0-9.e+-]+/cost=COST/ /rows=[0-9.e+-]+/rows=ROWS/
+eval EXPLAIN FORMAT=tree $knn;
+eval $knn;
+EXECUTE p USING @q;
+DEALLOCATE PREPARE p;
+
+--echo # Added back by ALTER TABLE.
+DELETE FROM t;
+ALTER TABLE t ADD INDEX idx_v (v) USING EXTENDED(vsql_knn_index_test.kvec_l2);
+eval $rows;
+--replace_regex /cost=[0-9.e+-]+/cost=COST/ /rows=[0-9.e+-]+/rows=ROWS/
+eval EXPLAIN FORMAT=tree $knn;
+eval $knn;
+
+DROP TABLE t;
+UNINSTALL EXTENSION vsql_knn_index_test;

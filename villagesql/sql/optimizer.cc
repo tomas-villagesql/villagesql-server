@@ -35,6 +35,7 @@
 #include "villagesql/schema/descriptor/index_profile_descriptor.h"
 #include "villagesql/schema/descriptor/index_type_descriptor.h"
 #include "villagesql/sdk/include/villagesql/abi/preview/index.h"
+#include "villagesql/types/util.h"
 
 namespace villagesql {
 namespace optimizer {
@@ -170,6 +171,7 @@ bool is_deterministic_vdf(const Item *item) {
 }
 
 void disable_custom_keys_for_query(TABLE *table, bool all) {
+  if (!villagesql::HasCustomIndex(*table->s)) return;
   // A custom index cannot provide the range locks needed by SERIALIZABLE, so
   // it is not used for any access under that isolation level.
   const bool serializable = current_thd->tx_isolation == ISO_SERIALIZABLE;

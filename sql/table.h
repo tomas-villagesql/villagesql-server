@@ -807,6 +807,10 @@ struct TABLE_SHARE {
 
   /// The set of visible and enabled indexes for this table.
   Key_map visible_indexes;
+  // VillageSQL: the keys that are custom indexes, filled with the keys from
+  // the data dictionary. A share does not change once filled; DDL that adds
+  // or drops an index makes a new share.
+  Key_map villagesql_custom_keys;
   Key_map keys_for_keyread;
   ha_rows min_rows{0}, max_rows{0}; /* create information */
   ulong avg_row_length{0};          /* create information */

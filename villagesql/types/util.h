@@ -83,6 +83,11 @@ extern bool MaybeInjectCustomType(THD *thd, TABLE_SHARE &share, Field *field);
 extern bool MaybeInjectCustomIndex(THD *thd, TABLE_SHARE &share, KEY *keyinfo,
                                    bool use_alter_target = false);
 
+// Whether any key of `share` is a custom index, from
+// TABLE_SHARE::villagesql_custom_keys. Debug builds check that the map agrees
+// with the keys' custom_index_context.
+extern bool HasCustomIndex(const TABLE_SHARE &share);
+
 class CustomSpParamsCache;
 
 // Injects custom TypeContexts into SP variable fields for a stored procedure

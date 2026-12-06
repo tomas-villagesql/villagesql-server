@@ -238,6 +238,18 @@ bool MaybeInjectCustomType(THD *thd, TABLE_SHARE &share, Field *field) {
   return CheckFieldLengthMatchesType(field, tc);
 }
 
+bool HasCustomIndex(const TABLE_SHARE &share) {
+#ifndef NDEBUG
+  // An internal temporary table's keys are not from the data dictionary.
+  for (uint key_nr = 0;
+       share.tmp_table != INTERNAL_TMP_TABLE && key_nr < share.keys; ++key_nr) {
+    assert(share.villagesql_custom_keys.is_set(key_nr) ==
+           (share.key_info[key_nr].custom_index_context != nullptr));
+  }
+#endif
+  return !share.villagesql_custom_keys.is_clear_all();
+}
+
 bool MaybeInjectCustomIndex(THD *thd, TABLE_SHARE &share, KEY *keyinfo,
                             bool use_alter_target) {
   if (should_assert_if_null(thd)) {

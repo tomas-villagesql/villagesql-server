@@ -1585,6 +1585,9 @@ static bool fill_indexes_from_dd(THD *thd, TABLE_SHARE *share,
       fill_index_elements_from_dd(share, index_at_pos[key_nr], key_nr);
 
       if (villagesql::MaybeInjectCustomIndex(thd, *share, keyinfo)) return true;
+      // VillageSQL: record which keys are custom indexes.
+      if (keyinfo->custom_index_context != nullptr)
+        share->villagesql_custom_keys.set_bit(key_nr);
 
       key_part += keyinfo->user_defined_key_parts;
       rec_per_key += keyinfo->user_defined_key_parts;
