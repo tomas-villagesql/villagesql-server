@@ -26,6 +26,9 @@
 #include "sql/item_func.h"
 #include "sql/join_optimizer/access_path.h"
 #include "sql/key.h"
+#include "sql/sql_class.h"
+#include "sql/sql_executor.h"
+#include "sql/sql_lex.h"
 #include "sql/sql_opt_exec_shared.h"
 #include "sql/sql_optimizer.h"
 #include "sql/sql_select.h"
@@ -158,6 +161,125 @@ AccessPath *new_knn_scan_path(THD *thd, TABLE *table, uint key,
   return NewIndexKnnScanAccessPath(
       thd, table, key, knn_scan_info->query_point, knn_scan_info->limit,
       knn_scan_info->limit_is_exact, count_examined_rows);
+}
+
+namespace {
+
+bool init_bitmap(MEM_ROOT *mem_root, MY_BITMAP *map, uint bits) {
+  auto *buffer =
+      static_cast<my_bitmap_map *>(mem_root->Alloc(bitmap_buffer_size(bits)));
+  return buffer == nullptr || bitmap_init(map, buffer, bits);
+}
+
+}  // namespace
+
+DeferredColumnMarks::DeferredColumnMarks(THD *thd, Query_block *query_block)
+    : thd_(thd), query_block_(query_block) {
+  if (thd->lex->sql_command != SQLCOM_SELECT ||
+      query_block->order_list.elements != 1 ||
+      query_block->select_limit == nullptr ||
+      query_block->leaf_table_count != 1 ||
+      !query_block->leaf_tables->is_base_table())
+    return;
+  TABLE *table = query_block->leaf_tables->table;
+  if (table == nullptr || !villagesql::HasCustomIndex(*table->s)) return;
+  const uint bits = table->s->fields;
+  if (init_bitmap(thd->mem_root, &read_set_before_, bits) ||
+      init_bitmap(thd->mem_root, &read_set_internal_before_, bits))
+    return;
+  bitmap_copy(&read_set_before_, table->read_set);
+  bitmap_copy(&read_set_internal_before_, &table->read_set_internal);
+  table_ = table;
+}
+
+bool DeferredColumnMarks::finish() {
+  if (table_ == nullptr) return false;
+  const uint bits = table_->s->fields;
+  auto *columns = new (thd_->mem_root) DeferredColumns;
+  if (columns == nullptr ||
+      init_bitmap(thd_->mem_root, &columns->deferred, bits) ||
+      init_bitmap(thd_->mem_root, &columns->other, bits))
+    return true;
+  bitmap_copy(&columns->deferred, table_->read_set);
+  bitmap_subtract(&columns->deferred, &read_set_before_);
+  if (bitmap_is_clear_all(&columns->deferred)) return false;
+  // Marking only sets bits, so this removes exactly what ORDER BY added.
+  bitmap_copy(table_->read_set, &read_set_before_);
+  bitmap_copy(&table_->read_set_internal, &read_set_internal_before_);
+  query_block_->villagesql_deferred_columns = columns;
+  return false;
+}
+
+void add_deferred_columns(Query_block *query_block) {
+  DeferredColumns *columns = query_block->villagesql_deferred_columns;
+  if (columns == nullptr) return;
+  TABLE *table = query_block->leaf_tables->table;
+  if (table == nullptr) return;
+  columns->added_for_query = table->in_use->query_id;
+  bitmap_copy(&columns->other, table->read_set);
+  bitmap_union(table->read_set, &columns->deferred);
+  bitmap_union(&table->read_set_internal, &columns->deferred);
+}
+
+bool deferred_columns_added(const TABLE *table) {
+  // Server code that opens a system table for itself can leave
+  // pos_in_table_list pointing at a Table_ref that no longer exists. Deferred
+  // columns are only recorded for user tables of a SELECT, so look no further
+  // for any other table, or for one whose Table_ref is not its own.
+  if (table->s->table_category != TABLE_CATEGORY_USER ||
+      !villagesql::HasCustomIndex(*table->s) || table->in_use == nullptr ||
+      table->in_use->lex->sql_command != SQLCOM_SELECT)
+    return true;
+  const Table_ref *table_ref = table->pos_in_table_list;
+  if (table_ref == nullptr || table_ref->table != table ||
+      table_ref->query_block == nullptr)
+    return true;
+  const Query_block *query_block = table_ref->query_block;
+  const DeferredColumns *columns = query_block->villagesql_deferred_columns;
+  if (columns == nullptr || query_block->leaf_tables != table_ref) return true;
+  return columns->added_for_query == table->in_use->query_id;
+}
+
+void drop_index_served_columns(JOIN *join) {
+  DeferredColumns *columns = join->query_block->villagesql_deferred_columns;
+  if (columns == nullptr) return;
+  // The ORDER BY item is never evaluated only if the KNN scan provides the
+  // order and nothing else (a sort, a temporary table, grouping, windows)
+  // sits between the scan and the client.
+  if (join->m_ordered_index_usage != JOIN::ORDERED_INDEX_ORDER_BY) return;
+  if (join->primary_tables != 1 || join->const_tables != 0 ||
+      join->tmp_tables != 0 || join->need_tmp_before_win ||
+      join->m_windowing_steps || join->grouped || join->implicit_grouping ||
+      join->select_distinct || !join->group_list.empty() ||
+      join->calc_found_rows)
+    return;
+  QEP_TAB *tab = join->qep_tab;
+  if (tab->type() != JT_KNN_SCAN || tab->filesort != nullptr) return;
+  TABLE *table = tab->table();
+  if (table->reginfo.lock_type != TL_READ) return;
+
+  // The KNN scan serves exactly one ORDER BY item, a call with one column
+  // and one constant argument.
+  ORDER *order = join->order.order;
+  if (order == nullptr || order->next != nullptr) return;
+  Item_field *order_field = nullptr;
+  Item *query_point = nullptr;
+  if (knn_order_call(join->thd, *order->item, &order_field, &query_point) ==
+          nullptr ||
+      order_field->field->table != table)
+    return;
+  const uint column = order_field->field->field_index();
+  if (!bitmap_is_set(&columns->deferred, column) ||
+      bitmap_is_set(&columns->other, column))
+    return;
+  // The handler locates rows by primary key.
+  if (table->s->primary_key != MAX_KEY) {
+    const KEY &pk = table->key_info[table->s->primary_key];
+    for (uint i = 0; i < pk.user_defined_key_parts; ++i)
+      if (pk.key_part[i].field->field_index() == column) return;
+  }
+  bitmap_clear_bit(table->read_set, column);
+  bitmap_clear_bit(&table->read_set_internal, column);
 }
 
 bool is_deterministic_vdf(const Item *item) {

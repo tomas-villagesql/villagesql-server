@@ -21,12 +21,15 @@
 #include <limits>
 
 #include "my_base.h"
+#include "my_bitmap.h"
 #include "sql/sql_bitmap.h"
 
 struct AccessPath;
 class Item;
+class JOIN;
 class JOIN_TAB;
 class ORDER_with_src;
+class Query_block;
 class THD;
 struct KnnScanInfo;
 struct ORDER;
@@ -92,6 +95,59 @@ bool is_deterministic_vdf(const Item *item);
 // governed by HA_READ_ORDER (via Field::part_of_sortkey) and KNN ordering.
 // Must be called after index hints have been applied.
 void disable_custom_keys_for_query(TABLE *table, bool all);
+
+// Deferred columns: the columns of a query block's table that only a clause
+// an index may serve reads. Recorded when the query block is resolved and
+// kept for every execution.
+struct DeferredColumns {
+  // Read by that clause and by nothing resolved before it.
+  MY_BITMAP deferred;
+  // The table's read set without the deferred columns, as each execution
+  // starts to optimize. A column set here is read by something else.
+  MY_BITMAP other;
+  // The query id of the statement that last added them back to the read set.
+  int64_t added_for_query = -1;
+};
+
+// Resolving a clause marks the columns it reads in the table's read set.
+// Constructed before the clause is resolved and finished after, it records
+// the columns the clause added as the query block's
+// villagesql_deferred_columns and takes them out of the read set again, so
+// the read set holds only what the rest of the query reads.
+// add_deferred_columns() puts them back when the query block is optimized.
+// Applies to the ORDER BY of a SELECT of one table with one ORDER BY item
+// and a LIMIT, which a KNN scan can serve; does nothing otherwise.
+class DeferredColumnMarks {
+ public:
+  DeferredColumnMarks(THD *thd, Query_block *query_block);
+  // Returns true on error (out of memory).
+  bool finish();
+
+ private:
+  THD *thd_;
+  Query_block *query_block_;
+  TABLE *table_ = nullptr;
+  MY_BITMAP read_set_before_;
+  MY_BITMAP read_set_internal_before_;
+};
+
+// Called when `query_block` starts to be optimized, before any row is read.
+// Adds the deferred columns back to the read set and remembers the read set
+// without them. Every plan then reads them unless drop_index_served_columns()
+// removes them.
+void add_deferred_columns(Query_block *query_block);
+
+// For a debug check where a handler starts to read `table`: false if the
+// table's query block has deferred columns that the running statement has
+// not added back to the read set, so rows would be read without them.
+bool deferred_columns_added(const TABLE *table);
+
+// Called once the plan of `join` is final and before any row is read. Removes
+// from the read set each deferred column that the chosen index access makes
+// unnecessary and nothing else reads. Today that is the column of a single
+// ORDER BY item whose order a KNN scan provides, so the item is never
+// evaluated. Leaves the read set alone in every other case.
+void drop_index_served_columns(JOIN *join);
 
 }  // namespace optimizer
 }  // namespace villagesql

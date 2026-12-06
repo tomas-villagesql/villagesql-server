@@ -1,0 +1,142 @@
+# Which statements read a KNN-indexed column from the column store.
+#
+# When a KNN scan provides the ORDER BY and nothing evaluates the distance
+# function, the column it orders by need not be read. Every other use of the
+# column must still read it. A debug hook warns once for each value read from
+# the column store, so the warnings after each statement show which rows read
+# the column.
+
+--source include/have_debug.inc
+
+INSTALL EXTENSION vsql_knn_index_test;
+
+CREATE TABLE t (
+  id INT PRIMARY KEY,
+  v  KVECTOR
+);
+CREATE INDEX idx_v ON t (v)
+  USING EXTENDED(vsql_knn_index_test.kvec_l2);
+INSERT INTO t VALUES
+  (1, '[1,0,0,0]'),
+  (2, '[0,1,0,0]'),
+  (3, '[0,0,1,0]'),
+  (4, '[1,1,0,0]'),
+  (5, '[2,0,0,0]');
+CREATE TABLE copy (id INT PRIMARY KEY);
+
+SET SESSION debug = '+d,villagesql_warn_custom_column_fetch';
+
+--echo # Only ORDER BY uses the column: no read. Nearest 3 to [1,0,0,0]: 1, 4, 5.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+
+--echo # The column is also in the select list: read.
+SELECT id, v IS NOT NULL AS has_v FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+
+--echo # The column is also in WHERE: read.
+SELECT id FROM t WHERE v IS NOT NULL
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+
+--echo # The function is also in the select list, ordered by its alias: read.
+SELECT id, ROUND(vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]'), 2) AS d
+FROM t ORDER BY d LIMIT 3;
+
+--echo # DESC is not a KNN scan; the sort evaluates the function: read.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[0,0,0,0]') DESC LIMIT 1;
+
+--echo # No LIMIT is not a KNN scan: read.
+SELECT id FROM t WHERE id > 3
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[0,0,0,0]');
+
+--echo # A second ORDER BY item that is the column: sorted, read.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]'), v LIMIT 3;
+
+--echo # A second ORDER BY item on another column: sorted, read.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]'), id LIMIT 3;
+
+--echo # An expression over the distance: sorted, read.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') + 0 LIMIT 3;
+
+--echo # A materialized derived table: read. Its columns are marked when it
+--echo # is set up for materialization, after resolution, ORDER BY included.
+SELECT id FROM (
+  SELECT id FROM t
+  ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3
+) AS nearest ORDER BY id;
+
+--echo # A UNION: the first part does not read, the second does.
+(SELECT id FROM t
+ ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 2)
+UNION ALL
+(SELECT id FROM t WHERE v IS NOT NULL
+ ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[0,1,0,0]') LIMIT 1);
+
+--echo # A prepared statement executed three times: no read.
+PREPARE p FROM 'SELECT id FROM t ORDER BY vsql_knn_index_test.kvec_l2_distance(v, ?) LIMIT 3';
+SET @q = '[1,0,0,0]';
+EXECUTE p USING @q;
+SET @q = '[2,0,0,0]';
+EXECUTE p USING @q;
+SET @q = '[1,0,0,0]';
+EXECUTE p USING @q;
+
+--echo # The same statement with a NULL vector is planned as a sort, which
+--echo # reads the column and passes it to the function, which rejects NULL.
+--echo # The next execution is a KNN scan again and does not read.
+SET @q = NULL;
+--error ER_UDF_ERROR
+EXECUTE p USING @q;
+SHOW WARNINGS;
+SET @q = '[1,0,0,0]';
+EXECUTE p USING @q;
+DEALLOCATE PREPARE p;
+
+--echo # A prepared statement with the column also in the select list: read.
+PREPARE p FROM 'SELECT id, v IS NOT NULL AS has_v FROM t ORDER BY vsql_knn_index_test.kvec_l2_distance(v, ?) LIMIT 3';
+SET @q = '[1,0,0,0]';
+EXECUTE p USING @q;
+EXECUTE p USING @q;
+DEALLOCATE PREPARE p;
+
+--echo # A stored procedure called twice: no read.
+delimiter //;
+CREATE PROCEDURE nearest()
+BEGIN
+  SELECT id FROM t
+  ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+END//
+delimiter ;//
+CALL nearest();
+CALL nearest();
+DROP PROCEDURE nearest;
+
+--echo # A locking read: read.
+START TRANSACTION;
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3
+FOR SHARE;
+COMMIT;
+
+--echo # INSERT ... SELECT: read.
+INSERT INTO copy
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+SELECT id FROM copy ORDER BY id;
+
+--echo # CREATE TABLE ... SELECT: read.
+CREATE TABLE copy2
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+SELECT id FROM copy2 ORDER BY id;
+
+SET SESSION debug = '-d,villagesql_warn_custom_column_fetch';
+
+DROP TABLE copy2;
+DROP TABLE copy;
+DROP TABLE t;
+UNINSTALL EXTENSION vsql_knn_index_test;

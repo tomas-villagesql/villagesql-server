@@ -131,6 +131,9 @@ class sp_name;
 class sp_pcontext;
 struct LEX;
 struct NESTED_JOIN;
+namespace villagesql::optimizer {
+struct DeferredColumns;
+}  // namespace villagesql::optimizer
 struct PSI_digest_locker;
 struct sql_digest_state;
 union Lexer_yystype;
@@ -2038,6 +2041,11 @@ class Query_block : public Query_term {
   Table_ref *leaf_tables{nullptr};
   /// Last table for LATERAL join, used by table functions
   Table_ref *end_lateral_table{nullptr};
+
+  // VillageSQL: the columns read only by a clause that an index may serve,
+  // read unless the plan lets the index provide that clause; nullptr if
+  // none.
+  villagesql::optimizer::DeferredColumns *villagesql_deferred_columns{nullptr};
 
   /// LIMIT clause, NULL if no limit is given
   Item *select_limit{nullptr};

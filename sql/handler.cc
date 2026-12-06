@@ -133,6 +133,7 @@
 #include "string_with_len.h"
 #include "template_utils.h"
 #include "uniques.h"  // Unique_on_insert
+#include "villagesql/sql/optimizer.h"
 
 /**
   @def MYSQL_TABLE_IO_WAIT
@@ -2913,6 +2914,8 @@ int handler::ha_index_init(uint idx, bool sorted) {
   DBUG_EXECUTE_IF("ha_index_init_fail", return HA_ERR_TABLE_DEF_CHANGED;);
   int result;
   DBUG_TRACE;
+  // VillageSQL: rows must not be read before the deferred columns are back.
+  assert(villagesql::optimizer::deferred_columns_added(table));
   assert(table_share->tmp_table != NO_TMP_TABLE || m_lock_type != F_UNLCK);
   assert(inited == NONE);
   if (!(result = index_init(idx, sorted))) inited = INDEX;
@@ -2925,6 +2928,8 @@ int handler::ha_knn_index_init(uint idx, const uchar *key, uint length,
                                ha_rows limit, bool limit_is_exact) {
   int result;
   DBUG_TRACE;
+  // VillageSQL: rows must not be read before the deferred columns are back.
+  assert(villagesql::optimizer::deferred_columns_added(table));
   assert(table_share->tmp_table != NO_TMP_TABLE || m_lock_type != F_UNLCK);
   assert(inited == NONE);
   if (!(result = knn_index_init(idx, key, length, limit, limit_is_exact)))
@@ -2970,6 +2975,8 @@ int handler::ha_rnd_init(bool scan) {
   DBUG_EXECUTE_IF("ha_rnd_init_fail", return HA_ERR_TABLE_DEF_CHANGED;);
   int result;
   DBUG_TRACE;
+  // VillageSQL: rows must not be read before the deferred columns are back.
+  assert(villagesql::optimizer::deferred_columns_added(table));
   assert(table_share->tmp_table != NO_TMP_TABLE || m_lock_type != F_UNLCK);
   assert(inited == NONE || (inited == RND && scan));
   inited = (result = rnd_init(scan)) ? NONE : RND;
@@ -3351,6 +3358,8 @@ int handler::ha_index_read_idx_map(uchar *buf, uint index, const uchar *key,
                                    enum ha_rkey_function find_flag) {
   int result;
   DBUG_TRACE;
+  // VillageSQL: rows must not be read before the deferred columns are back.
+  assert(villagesql::optimizer::deferred_columns_added(table));
   assert(table_share->tmp_table != NO_TMP_TABLE || m_lock_type != F_UNLCK);
   assert(inited == NONE);
   assert(end_range == nullptr);

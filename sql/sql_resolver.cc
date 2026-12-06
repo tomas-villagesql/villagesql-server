@@ -406,9 +406,13 @@ bool Query_block::prepare(THD *thd, mem_root_deque<Item *> *insert_field_list) {
   // Set up the ORDER BY clause
   all_fields_count = fields.size();
   if (order_list.elements) {
+    // VillageSQL: keep apart the columns only ORDER BY reads, which an
+    // index may provide instead.
+    villagesql::optimizer::DeferredColumnMarks deferred_marks(thd, this);
     if (setup_order(thd, base_ref_items, get_table_list(), &fields,
                     order_list.first))
       return true;
+    if (deferred_marks.finish()) return true;
   }
   hidden_order_field_count = fields.size() - all_fields_count;
 

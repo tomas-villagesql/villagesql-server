@@ -376,6 +376,10 @@ bool JOIN::optimize(bool finalize_access_paths) {
   // to prevent double initialization on EXPLAIN
   if (optimized) return false;
 
+  // VillageSQL: read the deferred columns unless the plan lets an index
+  // serve the clause that reads them.
+  villagesql::optimizer::add_deferred_columns(query_block);
+
   DEBUG_SYNC(thd, "before_join_optimize");
 
   THD_STAGE_INFO(thd, stage_optimizing);
@@ -1060,6 +1064,10 @@ bool JOIN::optimize(bool finalize_access_paths) {
     return true; /* purecov: inspected */
 
   if (make_tmp_tables_info()) return true;
+
+  // VillageSQL: the plan is final; drop the deferred columns the index
+  // makes unnecessary.
+  villagesql::optimizer::drop_index_served_columns(this);
 
   /*
     If we decided to not sort after all, update the cost of the JOIN.

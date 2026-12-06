@@ -1,0 +1,267 @@
+INSTALL EXTENSION vsql_knn_index_test;
+CREATE TABLE t (
+id INT PRIMARY KEY,
+v  KVECTOR
+);
+CREATE INDEX idx_v ON t (v)
+USING EXTENDED(vsql_knn_index_test.kvec_l2);
+INSERT INTO t VALUES
+(1, '[1,0,0,0]'),
+(2, '[0,1,0,0]'),
+(3, '[0,0,1,0]'),
+(4, '[1,1,0,0]'),
+(5, '[2,0,0,0]');
+CREATE TABLE copy (id INT PRIMARY KEY);
+SET SESSION debug = '+d,villagesql_warn_custom_column_fetch';
+# Only ORDER BY uses the column: no read. Nearest 3 to [1,0,0,0]: 1, 4, 5.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+id
+1
+4
+5
+# The column is also in the select list: read.
+SELECT id, v IS NOT NULL AS has_v FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+id	has_v
+1	1
+4	1
+5	1
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# The column is also in WHERE: read.
+SELECT id FROM t WHERE v IS NOT NULL
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+id
+1
+4
+5
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# The function is also in the select list, ordered by its alias: read.
+SELECT id, ROUND(vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]'), 2) AS d
+FROM t ORDER BY d LIMIT 3;
+id	d
+1	0
+4	1
+5	1
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# DESC is not a KNN scan; the sort evaluates the function: read.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[0,0,0,0]') DESC LIMIT 1;
+id
+5
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# No LIMIT is not a KNN scan: read.
+SELECT id FROM t WHERE id > 3
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[0,0,0,0]');
+id
+4
+5
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# A second ORDER BY item that is the column: sorted, read.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]'), v LIMIT 3;
+id
+1
+5
+4
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# A second ORDER BY item on another column: sorted, read.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]'), id LIMIT 3;
+id
+1
+4
+5
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# An expression over the distance: sorted, read.
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') + 0 LIMIT 3;
+id
+1
+4
+5
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# A materialized derived table: read. Its columns are marked when it
+# is set up for materialization, after resolution, ORDER BY included.
+SELECT id FROM (
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3
+) AS nearest ORDER BY id;
+id
+1
+4
+5
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# A UNION: the first part does not read, the second does.
+(SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 2)
+UNION ALL
+(SELECT id FROM t WHERE v IS NOT NULL
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[0,1,0,0]') LIMIT 1);
+id
+1
+4
+2
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+# A prepared statement executed three times: no read.
+PREPARE p FROM 'SELECT id FROM t ORDER BY vsql_knn_index_test.kvec_l2_distance(v, ?) LIMIT 3';
+SET @q = '[1,0,0,0]';
+EXECUTE p USING @q;
+id
+1
+4
+5
+SET @q = '[2,0,0,0]';
+EXECUTE p USING @q;
+id
+5
+1
+4
+SET @q = '[1,0,0,0]';
+EXECUTE p USING @q;
+id
+1
+4
+5
+# The same statement with a NULL vector is planned as a sort, which
+# reads the column and passes it to the function, which rejects NULL.
+# The next execution is a KNN scan again and does not read.
+SET @q = NULL;
+EXECUTE p USING @q;
+ERROR HY000: VDF error in function 'kvec_l2_distance': kvec_l2_distance: operand must not be NULL
+SHOW WARNINGS;
+Level	Code	Message
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Error	3200	VDF error in function 'kvec_l2_distance': kvec_l2_distance: operand must not be NULL
+SET @q = '[1,0,0,0]';
+EXECUTE p USING @q;
+id
+1
+4
+5
+DEALLOCATE PREPARE p;
+# A prepared statement with the column also in the select list: read.
+PREPARE p FROM 'SELECT id, v IS NOT NULL AS has_v FROM t ORDER BY vsql_knn_index_test.kvec_l2_distance(v, ?) LIMIT 3';
+SET @q = '[1,0,0,0]';
+EXECUTE p USING @q;
+id	has_v
+1	1
+4	1
+5	1
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+EXECUTE p USING @q;
+id	has_v
+1	1
+4	1
+5	1
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+DEALLOCATE PREPARE p;
+# A stored procedure called twice: no read.
+CREATE PROCEDURE nearest()
+BEGIN
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+END//
+CALL nearest();
+id
+1
+4
+5
+CALL nearest();
+id
+1
+4
+5
+DROP PROCEDURE nearest;
+# A locking read: read.
+START TRANSACTION;
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3
+FOR SHARE;
+id
+1
+4
+5
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+COMMIT;
+# INSERT ... SELECT: read.
+INSERT INTO copy
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+SELECT id FROM copy ORDER BY id;
+id
+1
+4
+5
+# CREATE TABLE ... SELECT: read.
+CREATE TABLE copy2
+SELECT id FROM t
+ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[1,0,0,0]') LIMIT 3;
+Warnings:
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+Warning	3219	InnoDB: VillageSQL: column store read of v
+SELECT id FROM copy2 ORDER BY id;
+id
+1
+4
+5
+SET SESSION debug = '-d,villagesql_warn_custom_column_fetch';
+DROP TABLE copy2;
+DROP TABLE copy;
+DROP TABLE t;
+UNINSTALL EXTENSION vsql_knn_index_test;

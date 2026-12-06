@@ -1232,6 +1232,13 @@ dberr_t Custom_column::store_mysql_true_varchar(const dict_table_t *table,
   dest += ref_len;
   dest_len -= ref_len;
 
+  // Lets a test see which columns a statement reads from the column store.
+  DBUG_EXECUTE_IF("villagesql_warn_custom_column_fetch", {
+    ib_errf(current_thd, IB_LOG_LEVEL_WARN, ER_VILLAGESQL_GENERIC_ERROR,
+            "column store read of %s",
+            table->get_col_name(dict_col_get_no(col)));
+  });
+
   return fetch(table, col, dest, dest_len, ref_data, ref_len);
 }
 
