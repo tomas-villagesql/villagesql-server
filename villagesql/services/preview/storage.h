@@ -20,9 +20,9 @@
 
 namespace villagesql::services {
 
-// Returns the server-side vtable for the "vsql::preview::storage" preview
-// capability.
-vef_preview_storage_t *preview_storage_vtable();
+// Returns the server's storage functions, which the server passes to the
+// create and load hooks of column stores and index types.
+const vef_preview_storage_t *preview_storage_vtable();
 
 }  // namespace villagesql::services
 

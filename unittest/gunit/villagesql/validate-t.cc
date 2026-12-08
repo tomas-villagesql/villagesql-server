@@ -627,18 +627,18 @@ TEST_F(ValidateExtensionRegistrationTest,
 
 // Stub column storage function pointers — never called during validation.
 static bool stub_storage_create(vef_storage_space_ref_t, vef_storage_trx_ref_t,
-                                uint32_t, vef_storage_arena_t *,
-                                vef_storage_arena_func_t, vef_storage_ctx_t **,
-                                char *, uint32_t) {
+                                uint32_t, const vef_preview_storage_t *,
+                                vef_storage_arena_t *, vef_storage_arena_func_t,
+                                vef_storage_ctx_t **, char *, uint32_t) {
   return false;
 }
 static bool stub_storage_drop(vef_storage_ctx_t *, vef_storage_trx_ref_t,
                               char *, uint32_t) {
   return false;
 }
-static bool stub_storage_load(vef_storage_ref_t, vef_storage_arena_t *,
-                              vef_storage_arena_func_t, vef_storage_ctx_t **,
-                              char *, uint32_t) {
+static bool stub_storage_load(vef_storage_ref_t, const vef_preview_storage_t *,
+                              vef_storage_arena_t *, vef_storage_arena_func_t,
+                              vef_storage_ctx_t **, char *, uint32_t) {
   return false;
 }
 static bool stub_storage_insert(vef_storage_ctx_t *, vef_storage_mtr_ref_t,
@@ -949,9 +949,10 @@ TEST_F(ValidateExtensionRegistrationTest, MultipleTypesAndFuncs) {
 // ---- Stub function pointers for vef_type_index_intf_t ----------------------
 
 static bool stub_idx_create(const vef_index_ctx_t *, vef_storage_space_ref_t,
-                            vef_storage_trx_ref_t, vef_storage_arena_t *,
-                            vef_storage_arena_func_t, vef_storage_ctx_t **,
-                            char *, uint32_t) {
+                            vef_storage_trx_ref_t,
+                            const vef_preview_storage_t *,
+                            vef_storage_arena_t *, vef_storage_arena_func_t,
+                            vef_storage_ctx_t **, char *, uint32_t) {
   return false;
 }
 static bool stub_idx_drop(const vef_index_ctx_t *, vef_storage_ctx_t *,
@@ -959,8 +960,9 @@ static bool stub_idx_drop(const vef_index_ctx_t *, vef_storage_ctx_t *,
   return false;
 }
 static bool stub_idx_load(const vef_index_ctx_t *, vef_storage_ref_t,
-                          vef_storage_arena_t *, vef_storage_arena_func_t,
-                          vef_storage_ctx_t **, char *, uint32_t) {
+                          const vef_preview_storage_t *, vef_storage_arena_t *,
+                          vef_storage_arena_func_t, vef_storage_ctx_t **,
+                          char *, uint32_t) {
   return false;
 }
 static bool stub_idx_insert(const vef_index_ctx_t *, vef_storage_ctx_t *,

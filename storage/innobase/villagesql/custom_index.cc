@@ -56,6 +56,7 @@
 #include "villagesql/schema/descriptor/index_context.h"
 #include "villagesql/schema/descriptor/index_profile_descriptor.h"
 #include "villagesql/schema/descriptor/index_type_descriptor.h"
+#include "villagesql/services/preview/storage.h"
 #include "villagesql/types/util.h"
 #include "villagesql/veb/veb_file.h"
 
@@ -743,6 +744,7 @@ dberr_t Custom_index::load_storage(dict_index_t *new_index) {
 
   bool failed =
       intf.load(custom_index->index_ctx(), custom_index->storage_ref(),
+                villagesql::services::preview_storage_vtable(),
                 reinterpret_cast<vef_storage_arena_t *>(new_index->heap),
                 arena_alloc, &storage, error_msg, sizeof(error_msg));
 
@@ -847,6 +849,7 @@ dberr_t Custom_index::create(dict_index_t *index, trx_id_t trx_id) {
       intf.create(index->custom_index->index_ctx(),
                   static_cast<vef_storage_space_ref_t>(index->space),
                   static_cast<vef_storage_trx_ref_t>(trx_id),
+                  villagesql::services::preview_storage_vtable(),
                   reinterpret_cast<vef_storage_arena_t *>(index->heap),
                   arena_alloc, &storage, error_msg, sizeof(error_msg));
 

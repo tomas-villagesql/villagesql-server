@@ -1,0 +1,26 @@
+# An index type creates storage from its create hook with only the index
+# capabilities registered (issue #1702). The extension
+# (std_data/index_storage_without_capability.cc) creates a segment in its
+# create hook; it is built on the fly and installed here.
+
+SET PERSIST vsql_allow_preview_extensions = ON;
+
+--let $extension_name = index_storage_without_capability
+--let $extension_source = $MYSQL_TEST_DIR/suite/villagesql/std_data/index_storage_without_capability.cc
+--let $extension_common_header = $MYSQL_TEST_DIR/suite/villagesql/std_data/index_build_common.h
+--source include/villagesql/create_extension_sdk.inc
+
+INSTALL EXTENSION index_storage_without_capability;
+
+CREATE TABLE t1 (id INT PRIMARY KEY, v ISC_VEC,
+  INDEX i (v) USING EXTENDED(isc_index));
+INSERT INTO t1 VALUES (1, '[0,0,0,0]');
+DROP TABLE t1;
+
+CREATE TABLE t2 (id INT PRIMARY KEY, v ISC_VEC);
+ALTER TABLE t2 ADD INDEX i (v) USING EXTENDED(isc_index);
+DROP TABLE t2;
+
+UNINSTALL EXTENSION index_storage_without_capability;
+SET PERSIST vsql_allow_preview_extensions = OFF;
+RESET PERSIST vsql_allow_preview_extensions;

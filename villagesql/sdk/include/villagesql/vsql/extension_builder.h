@@ -104,7 +104,7 @@ struct ExtensionBuilder {
   void init() const {}
 
   // Registers a capability requirement. Pass a capability object declared in
-  // your extension (e.g., a PingCapability or StorageCapability) by reference.
+  // your extension (e.g., a PingCapability or SqlQueryCapability) by reference.
   // If the server does not support the capability, the extension will fail to
   // load.
   template <typename Capability>

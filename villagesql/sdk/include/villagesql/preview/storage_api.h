@@ -58,16 +58,6 @@ enum class Error {
 namespace detail {
 inline constexpr size_t ERROR_MSG_SIZE = 512;
 inline thread_local char tl_error_msg[ERROR_MSG_SIZE] = {};
-
-// TODO(villagesql-indexing): remove this global pointer, instead passing the
-// capability in the API.
-// Module-level vtable pointer. The server writes it via vtable_dest during
-// extension registration
-// (CapabilityTraits<StorageCapability>::vtable_destination returns &g_abi). The
-// inline implementations below call through this pointer so that extensions
-// that don't use storage never emit references to vef_storage_* symbols at link
-// time.
-inline const vef_preview_storage_t *g_abi = nullptr;
 }  // namespace detail
 
 // Returns a string_view over the error message from the last failed call on
@@ -78,65 +68,37 @@ inline std::string_view last_error() { return detail::tl_error_msg; }
 
 // Typical usage sequence (error checks omitted for brevity):
 //
+//   All storage calls go through a Storage handle, taken from the storage
+//   context the server passes to the hooks (ctx->storage()).
+//
 //   Creating storage (DDL, called once per column):
+//     Storage storage = ctx->storage();
 //     Segment::PageRef root_page_num;
-//     Segment::create(space, num_segments, trx, root_page_num);
+//     storage.create_segment(space, num_segments, trx, root_page_num);
 //     // Persist root_page_num in column metadata for later DML use.
 //
 //   Reading data (DML read path):
-//     MtrCtx mtr;
+//     MtrCtx mtr(storage);
 //     MtrCtx::Ref mtr_ref = mtr.start();
-//     Page page;
+//     Page page(storage);
 //     page.load(space, data_page_num, Page::Latch::SHARED, mtr_ref);
 //     uint32_t value = page.read_integer_4(Page::HEADER_SIZE + data_offset);
 //     mtr.commit();  // releases all page latches held by mtr
 //
 //   Writing data (DML write path):
-//     MtrCtx mtr;
+//     MtrCtx mtr(storage);
 //     MtrCtx::Ref mtr_ref = mtr.start();
-//     Page root;
+//     Page root(storage);
 //     root.load(space, root_page_num, Page::Latch::EXCLUSIVE, mtr_ref);
 //     Segment::Ref seg = Segment::get_header(root, 0);
-//     Page data_page;
+//     Page data_page(storage);
 //     data_page.load_new(seg, mtr_ref);  // allocates a fresh page
 //     data_page.write_integer_4(Page::HEADER_SIZE + data_offset, value,
 //                               mtr_ref);
 //     mtr.commit();  // persists redo log and releases latches
 //
 //   Dropping storage (DDL, called once on column drop):
-//     Segment::drop(space, trx, root_page_num);
-
-// Mini-transaction that controls concurrent access, latching, and WAL
-// persistence for a set of pages. Start one with ::start(), perform reads and
-// writes under its scope, then call ::commit() to persist the redo log and
-// release all page latches acquired under this mtr. MtrCtx objects are not
-// copyable or movable; allocate them on the stack for each operation.
-class MtrCtx {
- public:
-  using Ref = vef_storage_mtr_ref_t;
-
-  [[nodiscard]] Ref start();
-  void commit();
-  ~MtrCtx();
-
-  MtrCtx() = default;
-
-  MtrCtx(const MtrCtx &) = delete;
-  MtrCtx &operator=(const MtrCtx &) = delete;
-
-  MtrCtx(MtrCtx &&) = delete;
-  MtrCtx &operator=(MtrCtx &&) = delete;
-
- private:
-  static constexpr size_t MAX_STACK_SIZE = 1536;
-
-  alignas(std::max_align_t) unsigned char m_buf[MAX_STACK_SIZE];
-  unsigned char *m_heap_buf = nullptr;
-  size_t m_heap_size = 0;
-
-  size_t m_align = alignof(std::max_align_t);
-  Ref m_ref = nullptr;
-};
+//     storage.drop_segment(space, trx, root_page_num);
 
 // InnoDB tablespace that stores physical data on disk as fixed-size pages.
 // A Space::Ref is supplied by VEF when it calls the extension's storage
@@ -154,7 +116,8 @@ class Page;
 // Storage allocation unit within a tablespace. A segment acquires individual
 // pages and groups of pages (extents) from the tablespace as it grows; these
 // are returned to the tablespace when the segment is dropped. Segments are
-// created once via ::create(), which returns a root page number that must be
+// created once via Storage::create_segment(), which returns a root page number
+// that must be
 // persisted in column metadata. Segment headers live at the start of the root
 // page and are accessed via ::get_header() to allocate new pages.
 class Segment {
@@ -177,6 +140,23 @@ class Segment {
   // Size in bytes of each segment header.
   static constexpr uint16_t HEADER_SIZE = VEF_STORAGE_SEGMENT_HEADER_SIZE;
 
+  // Get a segment reference from number (0 to N-1) where N is the number of
+  // segments created earlier by create. Requires the root page to be latched
+  // exclusively — asserts in debug builds if not.
+  static Ref get_header(Page &root_page, size_t seg_no);
+
+  Segment() = delete;
+};
+
+// The server's storage functions. The server passes them with the storage
+// context to the create and load hooks of a column store or index type, and
+// the context hands them out as storage(). Every storage call goes through a
+// Storage handle or an object built from one (MtrCtx, Page). A handle is a
+// pointer; copy it freely, for example into an object that outlives a hook.
+class Storage {
+ public:
+  explicit Storage(const vef_preview_storage_t *abi) : m_abi(abi) {}
+
   // Create storage segments within the tablespace, returning the root page
   // reference. The root page contains the header for all segments created.
   // @param space - Tablespace reference
@@ -184,28 +164,66 @@ class Segment {
   // @param trx_ref - Transaction reference for DDL logging
   // @param root_page_ref - Output parameter to receive the root page reference
   // @return Error::SUCCESS on success, other Error code on failure
-  [[nodiscard]] static Error create(Space::Ref space, uint8_t num_segments,
-                                    TrxRef trx_ref, PageRef &root_page_ref);
-
-  // Get a segment reference from number (0 to N-1) where N is the number of
-  // segments created earlier by create. Requires the root page to be latched
-  // exclusively — asserts in debug builds if not.
-  static Ref get_header(Page &root_page, size_t seg_no);
+  [[nodiscard]] Error create_segment(Space::Ref space, uint8_t num_segments,
+                                     Segment::TrxRef trx_ref,
+                                     Segment::PageRef &root_page_ref) const;
 
   // Drop the storage segments associated with the root page.
   // @param space - Tablespace reference
   // @param trx_ref - Transaction reference for DDL logging
   // @param root_page_ref - Root page reference containing segment headers
   // @return Error::SUCCESS on success, other Error code on failure
-  [[nodiscard]] static Error drop(Space::Ref space, TrxRef trx_ref,
-                                  PageRef root_page_ref);
+  [[nodiscard]] Error drop_segment(Space::Ref space, Segment::TrxRef trx_ref,
+                                   Segment::PageRef root_page_ref) const;
 
-  Segment() = delete;
+  // Get logical page size for the tablespace.
+  uint32_t page_size(Space::Ref space) const;
+
+ private:
+  friend class MtrCtx;
+  friend class Page;
+
+  const vef_preview_storage_t *m_abi;
+};
+
+// Mini-transaction that controls concurrent access, latching, and WAL
+// persistence for a set of pages. Start one with ::start(), perform reads and
+// writes under its scope, then call ::commit() to persist the redo log and
+// release all page latches acquired under this mtr. MtrCtx objects are not
+// copyable or movable; allocate them on the stack for each operation. Built
+// from the Storage handle whose functions it calls.
+class MtrCtx {
+ public:
+  using Ref = vef_storage_mtr_ref_t;
+
+  [[nodiscard]] Ref start();
+  void commit();
+  ~MtrCtx();
+
+  explicit MtrCtx(Storage storage) : m_storage(storage) {}
+
+  MtrCtx(const MtrCtx &) = delete;
+  MtrCtx &operator=(const MtrCtx &) = delete;
+
+  MtrCtx(MtrCtx &&) = delete;
+  MtrCtx &operator=(MtrCtx &&) = delete;
+
+ private:
+  static constexpr size_t MAX_STACK_SIZE = 1536;
+
+  alignas(std::max_align_t) unsigned char m_buf[MAX_STACK_SIZE];
+  unsigned char *m_heap_buf = nullptr;
+  size_t m_heap_size = 0;
+
+  size_t m_align = alignof(std::max_align_t);
+  Ref m_ref = nullptr;
+  Storage m_storage;
 };
 
 // Smallest unit of storage within a tablespace, accessed as an in-memory
 // buffer from the InnoDB buffer pool. A page must be loaded (::load() or
-// ::load_new()) under a MtrCtx before it can be read or written.
+// ::load_new()) under a MtrCtx before it can be read or written. Built from the
+// Storage handle whose functions it calls.
 //
 // A Page object has no destructor — it does not release its latch on
 // destruction. Latches are released either explicitly via ::release() or
@@ -215,7 +233,7 @@ class Segment {
 // ::load_new() with the same MtrCtx or a new one.
 class Page {
  public:
-  Page() = default;
+  explicit Page(Storage storage) : m_storage(storage) {}
 
   // Offset within a page.
   using Offset = vef_storage_page_offset_t;
@@ -242,7 +260,7 @@ class Page {
   // Name:       |-----Header-----|-----------DATA-------------|--Trailer--|
   // Size(bytes):|-------38-------|-------16338(16k-38-8)------|-----8-----|
 
-  // Total page size in bytes can be obtained by ::get_size(). InnoDB
+  // Total page size in bytes can be obtained by Storage::page_size(). InnoDB
   // currently supports 4k, 8k, 16k, 32k, 64k page size which is decided
   // at the time of DB creation (--initialize) and cannot be changed later.
   // The default page size is 16k. Extension authors are free to use all the
@@ -273,9 +291,6 @@ class Page {
   // If latch type is provided, also verifies the page is latched with that type
   bool is_loaded() const;
   bool is_loaded(Latch latch) const;
-
-  // Get logical page size for the tablespace.
-  static uint32_t get_size(Space::Ref space);
 
   // Get the user-accessible DATA area size for this page (excludes the page
   // header and trailer). Extension authors should use this to validate that
@@ -423,6 +438,7 @@ class Page {
   Ref m_ref = INVALID_REF;
   BlockRef m_block = nullptr;
   unsigned char *m_data = nullptr;
+  Storage m_storage;
   uint32_t m_data_size = 0;
 
   // Position of page within mtr for releasing and latching at a later point.
@@ -443,9 +459,9 @@ inline MtrCtx::Ref MtrCtx::start() {
   uint32_t required_size = 0;
   uint32_t required_alignment = 0;
 
-  m_ref = detail::g_abi->mtr_start(m_buf, MAX_STACK_SIZE, &required_size,
-                                   &required_alignment, detail::tl_error_msg,
-                                   detail::ERROR_MSG_SIZE);
+  m_ref = m_storage.m_abi->mtr_start(m_buf, MAX_STACK_SIZE, &required_size,
+                                     &required_alignment, detail::tl_error_msg,
+                                     detail::ERROR_MSG_SIZE);
   if (m_ref != nullptr) {
     return m_ref;
   }
@@ -471,15 +487,15 @@ inline MtrCtx::Ref MtrCtx::start() {
       return nullptr;
     }
   }
-  m_ref = detail::g_abi->mtr_start(m_heap_buf, m_heap_size, &required_size,
-                                   &required_alignment, detail::tl_error_msg,
-                                   detail::ERROR_MSG_SIZE);
+  m_ref = m_storage.m_abi->mtr_start(m_heap_buf, m_heap_size, &required_size,
+                                     &required_alignment, detail::tl_error_msg,
+                                     detail::ERROR_MSG_SIZE);
   return m_ref;
 }
 
 inline void MtrCtx::commit() {
   if (m_ref != nullptr) {
-    detail::g_abi->mtr_commit(m_ref);
+    m_storage.m_abi->mtr_commit(m_ref);
     m_ref = nullptr;
   }
 }
@@ -491,12 +507,13 @@ inline MtrCtx::~MtrCtx() {
   }
 }
 
-// Segment inline implementations
-inline Error Segment::create(Space::Ref space, uint8_t num_segments,
-                             TrxRef trx_ref, PageRef &root_page_ref) {
-  return static_cast<Error>(detail::g_abi->segment_create(
-      space, num_segments, trx_ref, &root_page_ref, detail::tl_error_msg,
-      detail::ERROR_MSG_SIZE));
+// Storage inline implementations
+inline Error Storage::create_segment(Space::Ref space, uint8_t num_segments,
+                                     Segment::TrxRef trx_ref,
+                                     Segment::PageRef &root_page_ref) const {
+  return static_cast<Error>(
+      m_abi->segment_create(space, num_segments, trx_ref, &root_page_ref,
+                            detail::tl_error_msg, detail::ERROR_MSG_SIZE));
 }
 
 inline Segment::Ref Segment::get_header(Page &root_page, size_t seg_no) {
@@ -518,11 +535,11 @@ inline Segment::Ref Segment::get_header(Page &root_page, size_t seg_no) {
   return static_cast<Ref>(root_page.get_mutable_data() + seg_offset);
 }
 
-inline Error Segment::drop(Space::Ref space, TrxRef trx_ref,
-                           PageRef root_page_ref) {
-  return static_cast<Error>(detail::g_abi->segment_drop(
-      space, trx_ref, root_page_ref, detail::tl_error_msg,
-      detail::ERROR_MSG_SIZE));
+inline Error Storage::drop_segment(Space::Ref space, Segment::TrxRef trx_ref,
+                                   Segment::PageRef root_page_ref) const {
+  return static_cast<Error>(m_abi->segment_drop(space, trx_ref, root_page_ref,
+                                                detail::tl_error_msg,
+                                                detail::ERROR_MSG_SIZE));
 }
 
 // Page inline implementations
@@ -539,8 +556,8 @@ inline bool Page::is_loaded(Latch latch) const {
   return m_latch == latch;
 }
 
-inline uint32_t Page::get_size(Space::Ref space) {
-  return detail::g_abi->page_get_size(space);
+inline uint32_t Storage::page_size(Space::Ref space) const {
+  return m_abi->page_get_size(space);
 }
 
 inline uint32_t Page::data_size() const {
@@ -571,17 +588,17 @@ inline void Page::read_links(Ref &prev_page, Ref &next_page) const {
 inline void Page::write_prev_link(Ref prev_page, MtrCtx::Ref mtr) {
   assert(is_loaded());
   if (!is_loaded()) return;
-  detail::g_abi->page_write_integer(m_block, VEF_STORAGE_FIL_PAGE_PREV,
-                                    prev_page, VEF_STORAGE_PAGE_INT_4BYTES,
-                                    mtr);
+  m_storage.m_abi->page_write_integer(m_block, VEF_STORAGE_FIL_PAGE_PREV,
+                                      prev_page, VEF_STORAGE_PAGE_INT_4BYTES,
+                                      mtr);
 }
 
 inline void Page::write_next_link(Ref next_page, MtrCtx::Ref mtr) {
   assert(is_loaded());
   if (!is_loaded()) return;
-  detail::g_abi->page_write_integer(m_block, VEF_STORAGE_FIL_PAGE_NEXT,
-                                    next_page, VEF_STORAGE_PAGE_INT_4BYTES,
-                                    mtr);
+  m_storage.m_abi->page_write_integer(m_block, VEF_STORAGE_FIL_PAGE_NEXT,
+                                      next_page, VEF_STORAGE_PAGE_INT_4BYTES,
+                                      mtr);
 }
 
 inline void Page::write_links(Ref prev_page, Ref next_page, MtrCtx::Ref mtr) {
@@ -610,7 +627,7 @@ inline bool Page::data_bounds_check(Offset offset, size_t size) const {
 inline Error Page::load(Space::Ref space, Ref page, Latch latch,
                         MtrCtx::Ref mtr) {
   reset();
-  auto err = static_cast<Error>(detail::g_abi->page_load(
+  auto err = static_cast<Error>(m_storage.m_abi->page_load(
       &m_block, &m_position, &m_data, &m_data_size, space, page,
       static_cast<vef_storage_latch_t>(latch), mtr, detail::tl_error_msg,
       detail::ERROR_MSG_SIZE));
@@ -625,7 +642,7 @@ inline Error Page::load(Space::Ref space, Ref page, Latch latch,
 
 inline Error Page::load_new(Segment::Ref segment_header, MtrCtx::Ref mtr) {
   reset();
-  auto err = static_cast<Error>(detail::g_abi->page_allocate_and_load(
+  auto err = static_cast<Error>(m_storage.m_abi->page_allocate_and_load(
       &m_block, &m_ref, &m_data, &m_data_size,
       static_cast<unsigned char *>(segment_header), mtr, detail::tl_error_msg,
       detail::ERROR_MSG_SIZE));
@@ -667,9 +684,9 @@ inline Error Page::latch(Latch &latch, MtrCtx::Ref mtr) {
   }
 
   auto abi_latch = static_cast<vef_storage_latch_t>(latch);
-  auto err = static_cast<Error>(
-      detail::g_abi->page_latch(m_block, m_position, abi_latch, mtr,
-                                detail::tl_error_msg, detail::ERROR_MSG_SIZE));
+  auto err = static_cast<Error>(m_storage.m_abi->page_latch(
+      m_block, m_position, abi_latch, mtr, detail::tl_error_msg,
+      detail::ERROR_MSG_SIZE));
   if (err == Error::SUCCESS) {
     m_latch = latch;
   }
@@ -692,7 +709,7 @@ inline Error Page::release(MtrCtx::Ref mtr) {
     return Error::INVALID_ARGUMENT;
   }
 
-  auto err = static_cast<Error>(detail::g_abi->page_release(
+  auto err = static_cast<Error>(m_storage.m_abi->page_release(
       m_block, m_position, mtr, detail::tl_error_msg, detail::ERROR_MSG_SIZE));
   if (err != Error::SUCCESS) return err;
 
@@ -704,29 +721,29 @@ inline Error Page::release(MtrCtx::Ref mtr) {
 inline void Page::write_integer_1(Offset offset, uint8_t value,
                                   MtrCtx::Ref mtr) {
   if (!data_bounds_check(offset, 1)) return;
-  detail::g_abi->page_write_integer(m_block, offset, value,
-                                    VEF_STORAGE_PAGE_INT_1BYTE, mtr);
+  m_storage.m_abi->page_write_integer(m_block, offset, value,
+                                      VEF_STORAGE_PAGE_INT_1BYTE, mtr);
 }
 
 inline void Page::write_integer_2(Offset offset, uint16_t value,
                                   MtrCtx::Ref mtr) {
   if (!data_bounds_check(offset, 2)) return;
-  detail::g_abi->page_write_integer(m_block, offset, value,
-                                    VEF_STORAGE_PAGE_INT_2BYTES, mtr);
+  m_storage.m_abi->page_write_integer(m_block, offset, value,
+                                      VEF_STORAGE_PAGE_INT_2BYTES, mtr);
 }
 
 inline void Page::write_integer_4(Offset offset, uint32_t value,
                                   MtrCtx::Ref mtr) {
   if (!data_bounds_check(offset, 4)) return;
-  detail::g_abi->page_write_integer(m_block, offset, value,
-                                    VEF_STORAGE_PAGE_INT_4BYTES, mtr);
+  m_storage.m_abi->page_write_integer(m_block, offset, value,
+                                      VEF_STORAGE_PAGE_INT_4BYTES, mtr);
 }
 
 inline void Page::write_integer_8(Offset offset, uint64_t value,
                                   MtrCtx::Ref mtr) {
   if (!data_bounds_check(offset, 8)) return;
-  detail::g_abi->page_write_integer(m_block, offset, value,
-                                    VEF_STORAGE_PAGE_INT_8BYTES, mtr);
+  m_storage.m_abi->page_write_integer(m_block, offset, value,
+                                      VEF_STORAGE_PAGE_INT_8BYTES, mtr);
 }
 
 inline void Page::write_trx_id(Offset offset, uint64_t trx_id,
@@ -735,20 +752,20 @@ inline void Page::write_trx_id(Offset offset, uint64_t trx_id,
   assert(trx_id <= TRX_ID_MAX);
   if (trx_id == EMPTY_TRX_ID || trx_id > TRX_ID_MAX) return;
   if (!data_bounds_check(offset, TRX_ID_SIZE)) return;
-  detail::g_abi->page_write_integer(m_block, offset, trx_id,
-                                    VEF_STORAGE_PAGE_INT_6BYTES, mtr);
+  m_storage.m_abi->page_write_integer(m_block, offset, trx_id,
+                                      VEF_STORAGE_PAGE_INT_6BYTES, mtr);
 }
 
 inline void Page::clear_trx_id(Offset offset, MtrCtx::Ref mtr) {
   if (!data_bounds_check(offset, TRX_ID_SIZE)) return;
-  detail::g_abi->page_write_integer(m_block, offset, EMPTY_TRX_ID,
-                                    VEF_STORAGE_PAGE_INT_6BYTES, mtr);
+  m_storage.m_abi->page_write_integer(m_block, offset, EMPTY_TRX_ID,
+                                      VEF_STORAGE_PAGE_INT_6BYTES, mtr);
 }
 
 inline void Page::write_string(Offset offset, const unsigned char *str,
                                size_t len, MtrCtx::Ref mtr) {
   if (!data_bounds_check(offset, len)) return;
-  detail::g_abi->page_write_string(m_block, offset, str, len, mtr);
+  m_storage.m_abi->page_write_string(m_block, offset, str, len, mtr);
 }
 
 template <typename T>
@@ -895,16 +912,17 @@ inline void *AllocateArenaStorage(vef_storage_arena_t *arena_ctx,
 
 }  // namespace detail
 
-// StorageCtx<T> wraps the persistent storage reference and a user context of
-// type T allocated from the InnoDB arena. The storage builder wrappers
-// construct it before calling the extension and delete the Arena on column
-// drop, which automatically calls ~T(). Extensions receive a ready-to-use
-// StorageCtx<T>* with user() already populated and must not free any of this
-// memory manually.
+// StorageCtx<T> wraps the persistent storage reference, the server's storage
+// functions and a user context of type T allocated from the InnoDB arena. The
+// storage builder wrappers construct it before calling the extension and delete
+// the Arena on column drop, which automatically calls ~T(). Extensions receive
+// a ready-to-use StorageCtx<T>* with user() already populated and must not free
+// any of this memory manually.
 template <typename T>
 class StorageCtx {
  public:
-  explicit StorageCtx(Arena *arena) : m_arena(arena) {
+  StorageCtx(Arena *arena, Storage storage)
+      : m_arena(arena), m_storage(storage) {
     verify_layout();
     m_user = m_arena->construct<T>();
   }
@@ -918,6 +936,9 @@ class StorageCtx {
   void set_ref(vef_storage_ref_t ref) { m_ctx.ref = ref; }
   vef_storage_ref_t get_ref() const { return m_ctx.ref; }
 
+  // The server's storage functions, for all storage calls on this context.
+  Storage storage() const { return m_storage; }
+
  private:
   vef_storage_ctx_t m_ctx{};
   // Raw pointer to the owning Arena.
@@ -926,6 +947,7 @@ class StorageCtx {
   // - The Arena itself is heap-allocated and owned by the storage_builder
   //   wrappers (Create/Load/Drop).
   Arena *m_arena = nullptr;
+  Storage m_storage;
   T *m_user = nullptr;
 
   // Verify ABI layout requirements. Called from the constructor so these fire

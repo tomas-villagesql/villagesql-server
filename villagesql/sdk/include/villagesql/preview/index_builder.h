@@ -569,20 +569,19 @@ using ScanEndFn = void (*)(Index::Cursor *);
 
 template <auto F, typename Context>
 struct CreateWrapper {
-  static bool invoke(const vef_index_ctx_t *index_ctx,
-                     vef_storage_space_ref_t space_ref,
-                     vef_storage_trx_ref_t trx_ref,
-                     vef_storage_arena_t *arena_ctx,
-                     vef_storage_arena_func_t arena_alloc,
-                     vef_storage_ctx_t **storage, char *error_msg,
-                     uint32_t error_msg_len) {
+  static bool invoke(
+      const vef_index_ctx_t *index_ctx, vef_storage_space_ref_t space_ref,
+      vef_storage_trx_ref_t trx_ref, const vef_preview_storage_t *storage_api,
+      vef_storage_arena_t *arena_ctx, vef_storage_arena_func_t arena_alloc,
+      vef_storage_ctx_t **storage, char *error_msg, uint32_t error_msg_len) {
     void *arena_mem = AllocateArenaStorage(arena_ctx, arena_alloc);
     if (arena_mem == nullptr) {
       snprintf(error_msg, error_msg_len, "out of memory allocating arena");
       return true;
     }
     auto *arena = new (arena_mem) Arena(arena_ctx, arena_alloc);
-    auto *ctx = arena->construct<Index::StorageCtx<Context>>(arena);
+    auto *ctx = arena->construct<Index::StorageCtx<Context>>(
+        arena, vsql::preview_storage::Storage(storage_api));
     if (ctx == nullptr || ctx->user() == nullptr) {
       arena->~Arena();
       snprintf(error_msg, error_msg_len,
@@ -618,6 +617,7 @@ template <auto F, typename Context>
 struct LoadWrapper {
   static bool invoke(const vef_index_ctx_t *index_ctx,
                      vef_storage_ref_t storage_ref,
+                     const vef_preview_storage_t *storage_api,
                      vef_storage_arena_t *arena_ctx,
                      vef_storage_arena_func_t arena_alloc,
                      vef_storage_ctx_t **storage, char *error_msg,
@@ -628,7 +628,8 @@ struct LoadWrapper {
       return true;
     }
     auto *arena = new (arena_mem) Arena(arena_ctx, arena_alloc);
-    auto *ctx = arena->construct<Index::StorageCtx<Context>>(arena);
+    auto *ctx = arena->construct<Index::StorageCtx<Context>>(
+        arena, vsql::preview_storage::Storage(storage_api));
     if (ctx == nullptr || ctx->user() == nullptr) {
       arena->~Arena();
       snprintf(error_msg, error_msg_len,
