@@ -298,6 +298,8 @@ typedef void *vef_index_cursor_ref_t;
 //   index_ctx   - Index context
 //   space_ref   - Tablespace in which to create the index storage
 //   trx_ref     - Transaction under which the creation runs
+//   storage_api - The server's storage functions, for the extension's storage
+//                 calls on this storage context
 //   arena_ctx   - Opaque arena handle passed to arena_alloc
 //   arena_alloc - Allocator for the storage context; memory is freed when
 //                 storage is dropped
@@ -307,9 +309,9 @@ typedef void *vef_index_cursor_ref_t;
 // Returns false on success, true on error (writes to error_msg).
 typedef bool (*vef_type_index_create_func_t)(
     const vef_index_ctx_t *index_ctx, vef_storage_space_ref_t space_ref,
-    vef_storage_trx_ref_t trx_ref, vef_storage_arena_t *arena_ctx,
-    vef_storage_arena_func_t arena_alloc, vef_storage_ctx_t **storage,
-    char *error_msg, uint32_t error_msg_len);
+    vef_storage_trx_ref_t trx_ref, const vef_preview_storage_t *storage_api,
+    vef_storage_arena_t *arena_ctx, vef_storage_arena_func_t arena_alloc,
+    vef_storage_ctx_t **storage, char *error_msg, uint32_t error_msg_len);
 
 // Drop index storage.
 // Parameters:
@@ -329,6 +331,8 @@ typedef bool (*vef_type_index_drop_func_t)(const vef_index_ctx_t *index_ctx,
 // Parameters:
 //   index_ctx   - Index context
 //   storage_ref - Reference to the existing storage to load
+//   storage_api - The server's storage functions, for the extension's storage
+//                 calls on this storage context
 //   arena_ctx   - Opaque arena handle passed to arena_alloc
 //   arena_alloc - Allocator for the storage context; memory is freed when
 //                 storage is dropped
@@ -338,8 +342,9 @@ typedef bool (*vef_type_index_drop_func_t)(const vef_index_ctx_t *index_ctx,
 // Returns false on success, true on error (writes to error_msg).
 typedef bool (*vef_type_index_load_func_t)(
     const vef_index_ctx_t *index_ctx, vef_storage_ref_t storage_ref,
-    vef_storage_arena_t *arena_ctx, vef_storage_arena_func_t arena_alloc,
-    vef_storage_ctx_t **storage, char *error_msg, uint32_t error_msg_len);
+    const vef_preview_storage_t *storage_api, vef_storage_arena_t *arena_ctx,
+    vef_storage_arena_func_t arena_alloc, vef_storage_ctx_t **storage,
+    char *error_msg, uint32_t error_msg_len);
 
 // Unloads an index storage context.
 // Called before a storage context is destroyed, such as during cache eviction,

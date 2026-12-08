@@ -20,7 +20,7 @@ namespace villagesql::services {
 
 namespace {
 
-vef_preview_storage_t g_storage_vtable{
+const vef_preview_storage_t g_storage_vtable{
     VEF_STORAGE_SE_INTF_VERSION,
     vef_storage_mtr_start,
     vef_storage_mtr_commit,
@@ -37,6 +37,8 @@ vef_preview_storage_t g_storage_vtable{
 
 }  // namespace
 
-vef_preview_storage_t *preview_storage_vtable() { return &g_storage_vtable; }
+const vef_preview_storage_t *preview_storage_vtable() {
+  return &g_storage_vtable;
+}
 
 }  // namespace villagesql::services

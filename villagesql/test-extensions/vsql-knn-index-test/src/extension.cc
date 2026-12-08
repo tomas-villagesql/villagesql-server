@@ -23,8 +23,7 @@
 // in-memory list and returns the PK at fetch -- this extension:
 //
 //   * Stores the KVECTOR value in a REAL external column store
-//   (make_column_store
-//     + StorageCapability + ColumnStoreCapability), so the server hands out a
+//     (make_column_store + ColumnStoreCapability), so the server hands out a
 //     stable col_ref per stored value. The store holds only the vector.
 //   * Declares the index with HAS_COLUMN_REF | HAS_ROW_REF. The INDEX owns the
 //     row identity: the server hands it the owning row's primary key at insert
@@ -81,7 +80,6 @@ using vsql::preview_storage::Segment;
 using vsql::preview_storage::Space;
 using vsql::preview_storage_builder::ColumnStoreCapability;
 using vsql::preview_storage_builder::make_column_store;
-using vsql::preview_storage_builder::StorageCapability;
 
 // ============================================================================
 // KVECTOR shape and codec
@@ -183,7 +181,7 @@ static bool kvec_col_create(ColCtx *ctx, storage::Space::Ref space,
                             storage::Segment::TrxRef trx, uint32_t /*col_len*/,
                             char *err, uint32_t err_len) {
   storage::Segment::PageRef root_page;
-  if (storage::Segment::create(space, 1, trx, root_page) !=
+  if (ctx->storage().create_segment(space, 1, trx, root_page) !=
       storage::Error::SUCCESS) {
     snprintf(err, err_len, "kvector create: %s", storage::last_error().data());
     return true;
@@ -196,7 +194,8 @@ static bool kvec_col_create(ColCtx *ctx, storage::Space::Ref space,
 
 static bool kvec_col_drop(ColCtx *ctx, storage::Segment::TrxRef trx, char *err,
                           uint32_t err_len) {
-  if (storage::Segment::drop(ctx->user()->space, trx, ctx->user()->root_page) !=
+  if (ctx->storage().drop_segment(ctx->user()->space, trx,
+                                  ctx->user()->root_page) !=
       storage::Error::SUCCESS) {
     snprintf(err, err_len, "kvector drop: %s", storage::last_error().data());
     return true;
@@ -225,7 +224,7 @@ static bool kvec_col_insert(ColCtx *ctx, storage::MtrCtx::Ref mctx,
     return true;
   }
 
-  storage::Page root;
+  storage::Page root(ctx->storage());
   if (root.load(ctx->user()->space, ctx->user()->root_page,
                 storage::Page::Latch::EXCLUSIVE,
                 mctx) != storage::Error::SUCCESS) {
@@ -238,7 +237,7 @@ static bool kvec_col_insert(ColCtx *ctx, storage::MtrCtx::Ref mctx,
     snprintf(err, err_len, "kvector insert: segment header not found");
     return true;
   }
-  storage::Page data_page;
+  storage::Page data_page(ctx->storage());
   if (data_page.load_new(seg, mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "kvector insert: page alloc failed: %s",
              storage::last_error().data());
@@ -261,7 +260,7 @@ static bool kvec_col_select(ColCtx *ctx, storage::MtrCtx::Ref mctx,
                             storage::Segment::TrxRef *delete_trx_ref, char *err,
                             uint32_t err_len) {
   auto page_num = static_cast<storage::Segment::PageRef>(col_ref);
-  storage::Page page;
+  storage::Page page(ctx->storage());
   if (page.load(ctx->user()->space, page_num, storage::Page::Latch::SHARED,
                 mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "kvector select: page load failed: %s",
@@ -287,7 +286,7 @@ static bool kvec_col_mark_delete(ColCtx *ctx, storage::MtrCtx::Ref mctx,
                                  storage::Column::Ref col_ref, bool delete_mark,
                                  char *err, uint32_t err_len) {
   auto page_num = static_cast<storage::Segment::PageRef>(col_ref);
-  storage::Page page;
+  storage::Page page(ctx->storage());
   if (page.load(ctx->user()->space, page_num, storage::Page::Latch::EXCLUSIVE,
                 mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "kvector mark_delete: page load failed: %s",
@@ -462,7 +461,7 @@ static std::atomic<uint64_t> g_next_key_ref{1};
 struct KVecCursor {
   struct Result {
     IndexScanKey::KeyPartRef ref;  // vector column reference
-    PrimaryKey pkey;  // owning row's primary key (copied, all parts)
+    PrimaryKey pkey;      // owning row's primary key (copied, all parts)
     uint64_t key_ref;     // entry reference of a REF_LOOKUP index, else 0
     Segment::TrxRef trx;  // transaction that inserted the entry
     std::shared_ptr<std::atomic<uint64_t>> delete_trx;  // entry's delete mark
@@ -1193,7 +1192,6 @@ static const auto KVEC_COS_PROFILE =
 // Extension entry point
 // ============================================================================
 
-static auto STORAGE = StorageCapability{};
 static auto COLUMN_STORE =
     ColumnStoreCapability().column_store(kKVectorStorage);
 static auto INDEX_TYPE = IndexTypeCapability()
@@ -1209,7 +1207,6 @@ using namespace vsql;
 
 VEF_GENERATE_ENTRY_POINTS(
     make_extension()
-        .with(STORAGE)
         .with(COLUMN_STORE)
         .with(INDEX_TYPE)
         .with(INDEX_PROFILE)

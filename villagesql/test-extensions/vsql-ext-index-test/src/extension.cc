@@ -45,7 +45,6 @@ using storage::Segment;
 using storage::Space;
 using vsql::preview_storage_builder::ColumnStoreCapability;
 using vsql::preview_storage_builder::make_column_store;
-using vsql::preview_storage_builder::StorageCapability;
 
 // ============================================================================
 // Externally-stored WIDE_BLOB type
@@ -149,7 +148,7 @@ bool wide_blob_create(StoreCtx *ctx, storage::Space::Ref space,
                       storage::Segment::TrxRef trx, uint32_t /*col_len*/,
                       char *err, uint32_t err_len) {
   storage::Segment::PageRef root_page;
-  if (storage::Segment::create(space, 1, trx, root_page) !=
+  if (ctx->storage().create_segment(space, 1, trx, root_page) !=
       storage::Error::SUCCESS) {
     snprintf(err, err_len, "wide_blob create: %s",
              storage::last_error().data());
@@ -163,7 +162,8 @@ bool wide_blob_create(StoreCtx *ctx, storage::Space::Ref space,
 
 bool wide_blob_drop(StoreCtx *ctx, storage::Segment::TrxRef trx, char *err,
                     uint32_t err_len) {
-  if (storage::Segment::drop(ctx->user()->space, trx, ctx->user()->root_page) !=
+  if (ctx->storage().drop_segment(ctx->user()->space, trx,
+                                  ctx->user()->root_page) !=
       storage::Error::SUCCESS) {
     snprintf(err, err_len, "wide_blob drop: %s", storage::last_error().data());
     return true;
@@ -192,7 +192,7 @@ bool wide_blob_insert(StoreCtx *ctx, storage::MtrCtx::Ref mctx,
     return true;
   }
 
-  storage::Page root;
+  storage::Page root(ctx->storage());
   if (root.load(ctx->user()->space, ctx->user()->root_page,
                 storage::Page::Latch::EXCLUSIVE,
                 mctx) != storage::Error::SUCCESS) {
@@ -207,7 +207,7 @@ bool wide_blob_insert(StoreCtx *ctx, storage::MtrCtx::Ref mctx,
     return true;
   }
 
-  storage::Page data_page;
+  storage::Page data_page(ctx->storage());
   if (data_page.load_new(seg, mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "wide_blob insert: page allocation failed: %s",
              storage::last_error().data());
@@ -237,7 +237,7 @@ bool wide_blob_select(StoreCtx *ctx, storage::MtrCtx::Ref mctx,
                       storage::Segment::TrxRef *delete_trx_ref, char *err,
                       uint32_t err_len) {
   auto page_num = static_cast<storage::Segment::PageRef>(col_ref);
-  storage::Page page;
+  storage::Page page(ctx->storage());
   if (page.load(ctx->user()->space, page_num, storage::Page::Latch::SHARED,
                 mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "wide_blob select: page load failed: %s",
@@ -264,7 +264,7 @@ bool wide_blob_mark_delete(StoreCtx *ctx, storage::MtrCtx::Ref mctx,
                            storage::Column::Ref col_ref, bool delete_mark,
                            char *err, uint32_t err_len) {
   auto page_num = static_cast<storage::Segment::PageRef>(col_ref);
-  storage::Page page;
+  storage::Page page(ctx->storage());
   if (page.load(ctx->user()->space, page_num, storage::Page::Latch::EXCLUSIVE,
                 mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "wide_blob mark_delete: page load failed: %s",
@@ -514,7 +514,6 @@ static const auto EXT_INDEX_PROFILE =
 // Extension entry point
 // ============================================================================
 
-static auto STORAGE = StorageCapability{};
 static auto COLUMN_STORE =
     ColumnStoreCapability().column_store(kWideBlobStorage);
 static auto INDEX_TYPE =
@@ -525,7 +524,6 @@ static auto INDEX_PROFILE =
 
 VEF_GENERATE_ENTRY_POINTS(vsql::make_extension()
                               .func(EXT_INDEX_FN)
-                              .with(STORAGE)
                               .with(COLUMN_STORE)
                               .with(INDEX_TYPE)
                               .with(INDEX_PROFILE)

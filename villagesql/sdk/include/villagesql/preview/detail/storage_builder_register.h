@@ -22,19 +22,6 @@
 
 namespace vsql::detail {
 
-template <>
-struct CapabilityTraits<::vsql::preview_storage_builder::StorageCapability> {
-  static constexpr const char *kName = VEF_PREVIEW_STORAGE_NAME;
-  static constexpr const char *kCppTypeName =
-      "vsql::preview_storage_builder::StorageCapability";
-  static constexpr const char *kVtableHash = "ver-1";
-
-  static void *vtable_destination(
-      ::vsql::preview_storage_builder::StorageCapability * /*p*/) noexcept {
-    return static_cast<void *>(&::vsql::preview_storage::detail::g_abi);
-  }
-};
-
 template <size_t N>
 struct CapabilityTraits<
     ::vsql::preview_storage_builder::ColumnStoreCapability<N>> {

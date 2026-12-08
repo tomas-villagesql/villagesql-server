@@ -24,8 +24,6 @@
 #define VILLAGESQL_PREVIEW_STORAGE_BUILDER_H
 
 // This file provides:
-//   - StorageCapability: capability token passed to make_extension().with().
-//     Declares the InnoDB storage API requirement.
 //   - ColumnStoreCapability<N>: capability token for registering column storage
 //     implementations. Use .column_store(desc) to attach storage descriptors.
 //   - TypeStorageDescriptor: built by StorageBuilder<UserCtx>.build().
@@ -60,36 +58,12 @@ struct TypeStorageDescriptor {
 };
 
 // =============================================================================
-// StorageCapability
-// =============================================================================
-//
-// Capability token that activates the InnoDB storage API for this extension.
-//
-// Usage:
-//   static auto STORAGE = StorageCapability{};
-//
-//   VEF_GENERATE_ENTRY_POINTS(make_extension().with(STORAGE)...)
-//
-// The STORAGE variable must have static storage duration (declare as
-// `static auto`) so that the server can write the vtable pointer into it
-// at registration time.
-
-class StorageCapability
-    : public ::vsql::detail::CapabilityBase<StorageCapability> {
- public:
-  StorageCapability() {}
-
-  static constexpr const char *kName = VEF_PREVIEW_STORAGE_NAME;
-};
-
-// =============================================================================
 // ColumnStoreCapability<N>
 // =============================================================================
 //
 // Capability token that registers column storage implementations for custom
-// types. Separate from StorageCapability: an extension may declare column
-// storage without using the InnoDB API directly, or use the InnoDB API
-// without registering column storage.
+// types. The column store's hooks make their storage calls through the
+// storage context they receive (ctx->storage()).
 //
 // Usage:
 //   static constexpr auto kMyStorage =
@@ -99,7 +73,7 @@ class StorageCapability
 //   ColumnStoreCapability().column_store(kMyStorage);
 //
 //   VEF_GENERATE_ENTRY_POINTS(
-//       make_extension().with(STORAGE).with(COLUMN_STORE).type(MYTYPE))
+//       make_extension().with(COLUMN_STORE).type(MYTYPE))
 //
 // Each .column_store(desc) call appends one descriptor and returns a new
 // ColumnStoreCapability<N+1>. The COLUMN_STORE variable must have static
@@ -277,6 +251,7 @@ template <auto F, typename UserCtx>
 struct CreateWrapper {
   static bool invoke(vef_storage_space_ref_t space_ref,
                      vef_storage_trx_ref_t trx_ref, uint32_t col_len,
+                     const vef_preview_storage_t *storage_api,
                      vef_storage_arena_t *arena_ctx,
                      vef_storage_arena_func_t arena_alloc,
                      vef_storage_ctx_t **storage, char *error_msg,
@@ -287,7 +262,8 @@ struct CreateWrapper {
       return true;
     }
     auto *arena = new (arena_mem) Arena(arena_ctx, arena_alloc);
-    auto *ctx = arena->construct<StorageCtx<UserCtx>>(arena);
+    auto *ctx = arena->construct<StorageCtx<UserCtx>>(
+        arena, vsql::preview_storage::Storage(storage_api));
     if (ctx == nullptr || ctx->user() == nullptr) {
       arena->~Arena();
       snprintf(error_msg, error_msg_len,
@@ -319,6 +295,7 @@ struct DropWrapper {
 template <auto F, typename UserCtx>
 struct LoadWrapper {
   static bool invoke(vef_storage_ref_t storage_ref,
+                     const vef_preview_storage_t *storage_api,
                      vef_storage_arena_t *arena_ctx,
                      vef_storage_arena_func_t arena_alloc,
                      vef_storage_ctx_t **storage, char *error_msg,
@@ -329,7 +306,8 @@ struct LoadWrapper {
       return true;
     }
     auto *arena = new (arena_mem) Arena(arena_ctx, arena_alloc);
-    auto *ctx = arena->construct<StorageCtx<UserCtx>>(arena);
+    auto *ctx = arena->construct<StorageCtx<UserCtx>>(
+        arena, vsql::preview_storage::Storage(storage_api));
     if (ctx == nullptr || ctx->user() == nullptr) {
       arena->~Arena();
       snprintf(error_msg, error_msg_len,

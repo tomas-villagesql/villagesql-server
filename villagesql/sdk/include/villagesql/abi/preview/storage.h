@@ -106,6 +106,11 @@ typedef struct vef_storage_arena vef_storage_arena_t;
 typedef void *(*vef_storage_arena_func_t)(vef_storage_arena_t *arena_ctx,
                                           uint32_t size);
 
+// The server's storage functions (defined below, with the storage vtable).
+// Passed to the create and load hooks of column stores and index types; the
+// extension makes its storage calls on a context through them.
+typedef struct vef_preview_storage_s vef_preview_storage_t;
+
 // Partially opaque storage context with visible storage reference. Author may
 // allocate a context object (using Arena allocator) of larger size with this
 // structure as prefix to store additional private state during creation. The
@@ -122,6 +127,8 @@ typedef struct {
 //   space_ref   - Tablespace in which to create the storage
 //   trx_ref     - Transaction under which the creation runs
 //   col_len     - Column storage length
+//   storage_api - The server's storage functions, for the extension's storage
+//                 calls on this storage context
 //   arena_ctx   - Opaque arena handle passed to arena_alloc
 //   arena_alloc - Allocator for the storage context; memory is freed when
 //                 storage is dropped
@@ -131,9 +138,9 @@ typedef struct {
 // Returns false on success, true on error (writes to error_msg).
 typedef bool (*vef_type_storage_create_func_t)(
     vef_storage_space_ref_t space_ref, vef_storage_trx_ref_t trx_ref,
-    uint32_t col_len, vef_storage_arena_t *arena_ctx,
-    vef_storage_arena_func_t arena_alloc, vef_storage_ctx_t **storage,
-    char *error_msg, uint32_t error_msg_len);
+    uint32_t col_len, const vef_preview_storage_t *storage_api,
+    vef_storage_arena_t *arena_ctx, vef_storage_arena_func_t arena_alloc,
+    vef_storage_ctx_t **storage, char *error_msg, uint32_t error_msg_len);
 
 // Drop storage for column data.
 // Parameters:
@@ -150,6 +157,8 @@ typedef bool (*vef_type_storage_drop_func_t)(vef_storage_ctx_t *storage,
 // Load existing storage from a storage reference.
 // Parameters:
 //   storage_ref - Reference to the existing storage to load
+//   storage_api - The server's storage functions, for the extension's storage
+//                 calls on this storage context
 //   arena_ctx   - Opaque arena handle passed to arena_alloc
 //   arena_alloc - Allocator for the storage context; memory is freed when
 //                 storage is dropped
@@ -158,9 +167,9 @@ typedef bool (*vef_type_storage_drop_func_t)(vef_storage_ctx_t *storage,
 //   error_msg_len - length of error message buffer
 // Returns false on success, true on error (writes to error_msg).
 typedef bool (*vef_type_storage_load_func_t)(
-    vef_storage_ref_t storage_ref, vef_storage_arena_t *arena_ctx,
-    vef_storage_arena_func_t arena_alloc, vef_storage_ctx_t **storage,
-    char *error_msg, uint32_t error_msg_len);
+    vef_storage_ref_t storage_ref, const vef_preview_storage_t *storage_api,
+    vef_storage_arena_t *arena_ctx, vef_storage_arena_func_t arena_alloc,
+    vef_storage_ctx_t **storage, char *error_msg, uint32_t error_msg_len);
 
 // Unloads a storage context.
 // Called before a storage context is destroyed, such as during cache eviction,
@@ -521,17 +530,9 @@ void vef_storage_page_write_string(vef_storage_block_ref_t block,
                                    const unsigned char *str, uint32_t len,
                                    vef_storage_mtr_ref_t mtr_ref);
 
-// Preview capability: "vsql::preview::storage"
-//
-// Provides access to InnoDB storage engine functions. Extensions that require
-// this capability can create, load, and manipulate InnoDB segments and pages.
-//
-// The server populates the vtable before vef_register() returns. Extensions
-// must not call any storage functions before registration completes.
-//
-// Capability name: VEF_PREVIEW_STORAGE_NAME
-
-#define VEF_PREVIEW_STORAGE_NAME "vsql::preview::storage"
+// The server's storage functions: create, load, and manipulate InnoDB segments
+// and pages. Not a capability: the server passes this table to the create and
+// load hooks of column stores and index types.
 
 typedef vef_storage_mtr_ref_t (*vef_storage_mtr_start_fn)(
     void *buffer, uint32_t buffer_size, uint32_t *required_size,
@@ -575,9 +576,9 @@ typedef void (*vef_storage_page_write_string_fn)(
     vef_storage_block_ref_t block, vef_storage_page_offset_t offset,
     const unsigned char *str, uint32_t len, vef_storage_mtr_ref_t mtr_ref);
 
-typedef struct {
-  // Capability ABI version. Always the first field in every capability vtable.
-  // Extensions must check this before accessing fields added in later versions.
+struct vef_preview_storage_s {
+  // ABI version. Extensions must check this before accessing fields added in
+  // later versions.
   uint32_t version;
 
   // version >= VEF_STORAGE_SE_INTF_VERSION_1
@@ -592,7 +593,7 @@ typedef struct {
   vef_storage_page_get_size_fn page_get_size;
   vef_storage_page_write_integer_fn page_write_integer;
   vef_storage_page_write_string_fn page_write_string;
-} vef_preview_storage_t;
+};
 
 // Preview capability: "vsql::preview::column_store"
 //

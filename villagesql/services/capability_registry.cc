@@ -42,7 +42,6 @@
 #include "villagesql/services/preview/sql_query.h"
 #include "villagesql/services/preview/statement_event.h"
 #include "villagesql/services/preview/status_var.h"
-#include "villagesql/services/preview/storage.h"
 #include "villagesql/services/preview/sys_var.h"
 #include "villagesql/services/preview/thread_worker.h"
 
@@ -149,9 +148,6 @@ void register_builtin_capabilities() {
   register_capability(
       VEF_PREVIEW_KEYRING_NAME,
       {.vtable = preview_keyring_vtable(), .vtable_hash = "ver-1"});
-  register_capability(
-      VEF_PREVIEW_STORAGE_NAME,
-      {.vtable = preview_storage_vtable(), .vtable_hash = "ver-1"});
   register_capability(VEF_PREVIEW_THREAD_WORKER_NAME,
                       {.vtable = preview_thread_worker_vtable(),
                        .vtable_hash = "ver-1",

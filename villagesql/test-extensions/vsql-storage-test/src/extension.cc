@@ -51,7 +51,6 @@
 namespace storage = vsql::preview_storage;
 using vsql::preview_storage_builder::ColumnStoreCapability;
 using vsql::preview_storage_builder::make_column_store;
-using vsql::preview_storage_builder::StorageCapability;
 
 // Per-column user context. Populated during create/load and used by every
 // subsequent storage call for that column.
@@ -164,7 +163,7 @@ bool stored_int_create(Ctx *ctx, storage::Space::Ref space,
                        storage::Segment::TrxRef trx, uint32_t /*col_len*/,
                        char *err, uint32_t err_len) {
   storage::Segment::PageRef root_page;
-  if (storage::Segment::create(space, 1, trx, root_page) !=
+  if (ctx->storage().create_segment(space, 1, trx, root_page) !=
       storage::Error::SUCCESS) {
     snprintf(err, err_len, "stored_int create: %s",
              storage::last_error().data());
@@ -178,7 +177,8 @@ bool stored_int_create(Ctx *ctx, storage::Space::Ref space,
 
 bool stored_int_drop(Ctx *ctx, storage::Segment::TrxRef trx, char *err,
                      uint32_t err_len) {
-  if (storage::Segment::drop(ctx->user()->space, trx, ctx->user()->root_page) !=
+  if (ctx->storage().drop_segment(ctx->user()->space, trx,
+                                  ctx->user()->root_page) !=
       storage::Error::SUCCESS) {
     snprintf(err, err_len, "stored_int drop: %s", storage::last_error().data());
     return true;
@@ -207,7 +207,7 @@ bool stored_int_insert(Ctx *ctx, storage::MtrCtx::Ref mctx,
     return true;
   }
 
-  storage::Page root;
+  storage::Page root(ctx->storage());
   if (root.load(ctx->user()->space, ctx->user()->root_page,
                 storage::Page::Latch::EXCLUSIVE,
                 mctx) != storage::Error::SUCCESS) {
@@ -222,7 +222,7 @@ bool stored_int_insert(Ctx *ctx, storage::MtrCtx::Ref mctx,
     return true;
   }
 
-  storage::Page data_page;
+  storage::Page data_page(ctx->storage());
   if (data_page.load_new(seg, mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "stored_int insert: page allocation failed: %s",
              storage::last_error().data());
@@ -252,7 +252,7 @@ bool stored_int_select(Ctx *ctx, storage::MtrCtx::Ref mctx,
                        storage::Segment::TrxRef *delete_trx_ref, char *err,
                        uint32_t err_len) {
   auto page_num = static_cast<storage::Segment::PageRef>(col_ref);
-  storage::Page page;
+  storage::Page page(ctx->storage());
   if (page.load(ctx->user()->space, page_num, storage::Page::Latch::SHARED,
                 mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "stored_int select: page load failed: %s",
@@ -285,7 +285,7 @@ bool stored_int_mark_delete(Ctx *ctx, storage::MtrCtx::Ref mctx,
   // SHARED_EXCLUSIVE latch and release() are here only to exercise (test)
   // those code paths. A page latch can be upgraded only once, so we take SX,
   // release() it, and reload the page unlatched before taking X.
-  storage::Page page;
+  storage::Page page(ctx->storage());
   if (page.load(ctx->user()->space, page_num, storage::Page::Latch::NO_LATCH,
                 mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "stored_int mark_delete: page load failed: %s",
@@ -388,15 +388,11 @@ static constexpr auto kStoredInt2Storage =
         .purge<&stored_int_purge>()
         .build();
 
-static auto STORAGE = StorageCapability{};
 static auto COLUMN_STORE = ColumnStoreCapability()
                                .column_store(kStoredIntStorage)
                                .column_store(kStoredInt2Storage);
 
 using namespace vsql;
 
-VEF_GENERATE_ENTRY_POINTS(make_extension()
-                              .with(STORAGE)
-                              .with(COLUMN_STORE)
-                              .type(STORED_INT)
-                              .type(STORED_INT_2))
+VEF_GENERATE_ENTRY_POINTS(
+    make_extension().with(COLUMN_STORE).type(STORED_INT).type(STORED_INT_2))

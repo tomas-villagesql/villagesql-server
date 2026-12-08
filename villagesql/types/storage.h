@@ -24,6 +24,7 @@
 #include <cstdint>
 
 #include "villagesql/sdk/include/villagesql/abi/preview/storage.h"
+#include "villagesql/services/preview/storage.h"
 
 namespace villagesql {
 
@@ -57,8 +58,9 @@ class StorageInterface {
               uint32_t col_len, vef_storage_arena_t *arena_ctx,
               vef_storage_arena_func_t arena_alloc, vef_storage_ctx_t **storage,
               char *error_msg, uint32_t error_msg_len) const {
-    return create_(space_ref, trx_ref, col_len, arena_ctx, arena_alloc, storage,
-                   error_msg, error_msg_len);
+    return create_(space_ref, trx_ref, col_len,
+                   villagesql::services::preview_storage_vtable(), arena_ctx,
+                   arena_alloc, storage, error_msg, error_msg_len);
   }
 
   bool drop(vef_storage_ctx_t *storage, vef_storage_trx_ref_t trx_ref,
@@ -69,8 +71,8 @@ class StorageInterface {
   bool load(vef_storage_ref_t storage_ref, vef_storage_arena_t *arena_ctx,
             vef_storage_arena_func_t arena_alloc, vef_storage_ctx_t **storage,
             char *error_msg, uint32_t error_msg_len) const {
-    return load_(storage_ref, arena_ctx, arena_alloc, storage, error_msg,
-                 error_msg_len);
+    return load_(storage_ref, villagesql::services::preview_storage_vtable(),
+                 arena_ctx, arena_alloc, storage, error_msg, error_msg_len);
   }
 
   bool unload(vef_storage_ctx_t *storage, char *error_msg,
