@@ -39,6 +39,13 @@
 //                                 from_string)
 //   HEADER_SIZE + 8  [8 bytes] — last-writer trx_ref (6 bytes used)
 //   HEADER_SIZE + 16 [6 bytes] — deleting trx_ref (0 = live)
+//   HEADER_SIZE + 24 [1 byte]  — 1 if the page is on the free list
+//   HEADER_SIZE + 25 [4 bytes] — next page on the free list (0 = last)
+//
+// Purge puts a value's page on a free list, and insert takes the first page
+// of the list before it allocates a new one. The root page holds the first
+// free page (0 = empty list) where its extension data starts. Page 0 is the
+// tablespace header, never a data page.
 
 #include <villagesql/preview/storage_api.h>
 #include <villagesql/preview/storage_builder.h>
@@ -78,6 +85,22 @@ using Ctx = storage::Column::StorageCtx<StoredIntCtx>;
 constexpr storage::Page::Offset kValueOff = storage::Page::HEADER_SIZE;
 constexpr storage::Page::Offset kTrxOff = storage::Page::HEADER_SIZE + 8;
 constexpr storage::Page::Offset kDelTrxOff = storage::Page::HEADER_SIZE + 16;
+constexpr storage::Page::Offset kFreeOff = storage::Page::HEADER_SIZE + 24;
+constexpr storage::Page::Offset kNextFreeOff = storage::Page::HEADER_SIZE + 25;
+
+// Offset of the first free page number on the root page.
+static bool free_head_offset(const storage::Page &root, const char *op,
+                             storage::Page::Offset &out, char *err,
+                             uint32_t err_len) {
+  storage::Segment::RootInfo info;
+  if (storage::Segment::get_root_info(root, info) != storage::Error::SUCCESS) {
+    snprintf(err, err_len, "stored_int %s: get root info failed: %s", op,
+             storage::last_error().data());
+    return true;
+  }
+  out = info.data_offset;
+  return false;
+}
 
 // StorageRef packs (space_ref, root_page_num) into a uint64:
 //   high 32 bits — space_ref
@@ -335,15 +358,38 @@ bool stored_int_insert(Ctx *ctx, storage::MtrCtx::Ref mctx,
     return true;
   }
 
+  storage::Page::Offset free_head_off;
+  if (free_head_offset(root, "insert", free_head_off, err, err_len)) return true;
   storage::Page data_page;
-  if (data_page.load_new(seg, mctx) != storage::Error::SUCCESS) {
-    snprintf(err, err_len, "stored_int insert: page allocation failed: %s",
-             storage::last_error().data());
-    return true;
-  }
-  if (!zero_filled_from(data_page, storage::Page::HEADER_SIZE)) {
-    snprintf(err, err_len, "stored_int insert: new page is not zeroed");
-    return true;
+  const storage::Segment::PageRef free_page = root.read_integer_4(free_head_off);
+  if (free_page != 0) {
+    if (data_page.load(ctx->user()->space, free_page,
+                       storage::Page::Latch::EXCLUSIVE,
+                       mctx) != storage::Error::SUCCESS) {
+      snprintf(err, err_len, "stored_int insert: free page load failed: %s",
+               storage::last_error().data());
+      return true;
+    }
+    if (data_page.read_integer_1(kFreeOff) != 1) {
+      snprintf(err, err_len,
+               "stored_int insert: page %u on the free list is not free",
+               free_page);
+      return true;
+    }
+    root.write_integer_4(free_head_off, data_page.read_integer_4(kNextFreeOff),
+                         mctx);
+    data_page.write_integer_1(kFreeOff, 0, mctx);
+    data_page.write_integer_4(kNextFreeOff, 0, mctx);
+  } else {
+    if (data_page.load_new(seg, mctx) != storage::Error::SUCCESS) {
+      snprintf(err, err_len, "stored_int insert: page allocation failed: %s",
+               storage::last_error().data());
+      return true;
+    }
+    if (!zero_filled_from(data_page, storage::Page::HEADER_SIZE)) {
+      snprintf(err, err_len, "stored_int insert: new page is not zeroed");
+      return true;
+    }
   }
 
   data_page.write_string(kValueOff, col_data.data, col_data.length, mctx);
@@ -368,6 +414,10 @@ bool stored_int_select(Ctx *ctx, storage::MtrCtx::Ref mctx,
                 mctx) != storage::Error::SUCCESS) {
     snprintf(err, err_len, "stored_int select: page load failed: %s",
              storage::last_error().data());
+    return true;
+  }
+  if (page.read_integer_1(kFreeOff) != 0) {
+    snprintf(err, err_len, "stored_int select: page %u is free", page_num);
     return true;
   }
 
@@ -426,6 +476,11 @@ bool stored_int_mark_delete(Ctx *ctx, storage::MtrCtx::Ref mctx,
              storage::last_error().data());
     return true;
   }
+  if (page.read_integer_1(kFreeOff) != 0) {
+    snprintf(err, err_len, "stored_int mark_delete: page %u is free",
+             page_num);
+    return true;
+  }
   if (delete_mark) {
     page.write_trx_id(kDelTrxOff, static_cast<uint64_t>(trx), mctx);
   } else {
@@ -435,13 +490,47 @@ bool stored_int_mark_delete(Ctx *ctx, storage::MtrCtx::Ref mctx,
   return false;
 }
 
-bool stored_int_purge(Ctx * /*ctx*/, storage::MtrCtx::Ref /*mctx*/,
-                      storage::Segment::TrxRef /*trx*/,
-                      storage::Column::Ref /*col_ref*/, char * /*err*/,
-                      uint32_t /*err_len*/) {
-  // TODO(villagesql-beta): Free the individual data page once a per-page
-  // release API is available. Until then, pages are reclaimed only when the
-  // segment is dropped (on column drop).
+bool stored_int_purge(Ctx *ctx, storage::MtrCtx::Ref mctx,
+                      storage::Segment::TrxRef trx,
+                      storage::Column::Ref col_ref, char *err,
+                      uint32_t err_len) {
+  auto page_num = static_cast<storage::Segment::PageRef>(col_ref);
+
+  // Root before data page, as in insert.
+  storage::Page root;
+  if (root.load(ctx->user()->space, ctx->user()->root_page,
+                storage::Page::Latch::EXCLUSIVE,
+                mctx) != storage::Error::SUCCESS) {
+    snprintf(err, err_len, "stored_int purge: root page load failed: %s",
+             storage::last_error().data());
+    return true;
+  }
+  storage::Page::Offset free_head_off;
+  if (free_head_offset(root, "purge", free_head_off, err, err_len)) return true;
+  storage::Page page;
+  if (page.load(ctx->user()->space, page_num, storage::Page::Latch::EXCLUSIVE,
+                mctx) != storage::Error::SUCCESS) {
+    snprintf(err, err_len, "stored_int purge: page load failed: %s",
+             storage::last_error().data());
+    return true;
+  }
+
+  // A purge repeated after a restart finds the page free.
+  if (page.read_integer_1(kFreeOff) != 0) return false;
+
+  // A delete-marked value is purged by its deleting transaction, an unmarked
+  // one (a rolled back insert) by its inserting transaction. A page another
+  // transaction has written since is not this purge's.
+  const uint64_t owner = page.is_trx_id_empty(kDelTrxOff)
+                             ? page.read_trx_id(kTrxOff)
+                             : page.read_trx_id(kDelTrxOff);
+  if (owner != static_cast<uint64_t>(trx)) return false;
+
+  page.clear_trx_id(kTrxOff, mctx);
+  page.clear_trx_id(kDelTrxOff, mctx);
+  page.write_integer_1(kFreeOff, 1, mctx);
+  page.write_integer_4(kNextFreeOff, root.read_integer_4(free_head_off), mctx);
+  root.write_integer_4(free_head_off, page_num, mctx);
   --g_live_values;
   return false;
 }
