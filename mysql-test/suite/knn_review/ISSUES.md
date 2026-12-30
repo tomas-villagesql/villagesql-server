@@ -54,9 +54,9 @@ not specific to them. Scope says where an issue is:
 | KNN-28 | Rollback at recovery of a prepared transaction that changed an HNSW index fails | Custom index | 🟢 fixed by #1656 | rollback/hnsw_recovery_prepared_rollback, hnsw_recovery_prepared_rollback_insert, hnsw_recovery_prepared_rollback_delete |
 | KNN-29 | Purge of an HNSW node that links parts of the graph makes other rows unreachable | HNSW | 🔴 open (reopened; the restart part is fixed by #1693) | delete/hnsw_purge_restart (fails about 1 run in 20) |
 | KNN-30 | A KNN scan crashes on a prepared statement parameter that is not a valid SVECTOR | KNN scan | 🔴 open, fix in #1675 | select_correctness/hnsw_bad_query_param |
-| KNN-31 | Purge run again after a restart asserts on the custom index entry of a row that reused the slot | Custom index | 🔴 open, fix in #1781 (indexes with an entry reference; the rest is KNN-45) | delete/hnsw_purge_again_after_restart |
-| KNN-32 | A primary key UPDATE that waits for a lock delete-marks the old row's column store values twice | Column store | 🔴 open | locking/hnsw_pk_update_lock_wait_rollback, hnsw_pk_update_lock_wait_commit |
-| KNN-33 | A READ UNCOMMITTED read of a row being inserted fetches its column store value from an unset reference | Column store | 🔴 open | select_correctness/svector_read_uncommitted_insert |
+| KNN-31 | Purge run again after a restart asserts on the custom index entry of a row that reused the slot | Custom index | 🟢 fixed by #1781 and #1871 | delete/hnsw_purge_again_after_restart |
+| KNN-32 | A primary key UPDATE that waits for a lock delete-marks the old row's column store values twice | Column store | 🟢 fixed by #1782 (df8f4e5) | locking/hnsw_pk_update_lock_wait_rollback, hnsw_pk_update_lock_wait_commit |
+| KNN-33 | A READ UNCOMMITTED read of a row being inserted fetches its column store value from an unset reference | Column store | 🟢 fixed on deb/custom-index/26 | select_correctness/svector_read_uncommitted_insert |
 | KNN-34 | With an HNSW index, DISTINCT under a KNN ORDER BY ... LIMIT returns too few rows | HNSW | 🔴 open | select_correctness/hnsw_distinct_under_knn_limit |
 | KNN-35 | Purge of a deleted row removes a new row that reused its primary key | Column store | 🟢 fixed on deb/custom-index/26 | delete/purge_reuse_primary_key (the test of #1696) |
 | KNN-36 | A KNN scan at READ UNCOMMITTED does not see uncommitted changes | KNN scan | 🟢 fixed on deb/custom-index/26 | locking/read_uncommitted |
@@ -892,6 +892,10 @@ still not implemented on /40.
 
 ## KNN-31: Purge run again after a restart asserts on the custom index entry of a row that reused the slot
 
+- Fixed by #1781 (Custom Index: Fix mapping B-tree purge), for indexes with an
+  entry reference, and #1871 for the rest (KNN-45):
+  delete/hnsw_purge_again_after_restart passes with vsql-vector
+  deb/hnsw_index/13.
 - Fix in #1781 (Custom Index: Fix mapping B-tree purge): the lookup of the
   mapping B-tree record in purge and rollback compares the primary key, and
   skips a record of another row or one that is not delete-marked ("Skipped a
@@ -969,6 +973,9 @@ still not implemented on /40.
 
 ## KNN-32: A primary key UPDATE that waits for a lock delete-marks the old row's column store values twice
 
+- Fixed by #1782 (Custom Index: Skip mapping tree locks), which does not
+  delete-mark the column store values again when the update is retried after
+  a lock wait: both tests pass with vsql-vector deb/hnsw_index/13.
 - Seen on: tomas/stress-knn-20261125 (main with the /43 stack), debug
   build, vsql-vector. Found by pstress (vsql_vector workload, 6 crashes in 35
   trials on 2026-11-25), always on `UPDATE vsql.vv2 SET id = id + 100000
@@ -1005,6 +1012,8 @@ still not implemented on /40.
 
 ## KNN-33: A READ UNCOMMITTED read of a row being inserted fetches its column store value from an unset reference
 
+- Fixed on deb/custom-index/26: select_correctness/svector_read_uncommitted_insert
+  passes with vsql-vector deb/hnsw_index/13.
 - Seen on: tomas/stress-knn-20261125 (main with the /43 stack) with
   vsql-vector deb/hnsw_index/38 (deddb66), debug build. Found by pstress
   (vsql_vector workload without restarts): the first two trials crashed

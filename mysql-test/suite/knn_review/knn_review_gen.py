@@ -25,7 +25,6 @@ KNOWN_ISSUES = {
     "select_correctness/hnsw_window_under_knn_limit": "KNN-7 A window under a KNN ORDER BY LIMIT sees only LIMIT rows",
     "select_correctness/hnsw_distinct_under_knn_limit": "KNN-34 With HNSW, DISTINCT under a KNN ORDER BY LIMIT returns too few rows",
     "select_correctness/hnsw_bad_query_param": "KNN-30 A KNN scan crashes on a prepared statement parameter that is not a valid SVECTOR",
-    "select_correctness/svector_read_uncommitted_insert": "KNN-33 A READ UNCOMMITTED read of a row being inserted fetches its column store value from an unset reference",
     "select_plan/having": "KNN-8 A HAVING clause stops the KNN scan",
     "locking/phantom_for_update": "KNN-22 A locking KNN read takes no gap locks, so another session can insert a phantom",
     "locking/phantom_for_share": "KNN-22 A locking KNN read takes no gap locks, so another session can insert a phantom",
@@ -39,10 +38,7 @@ KNOWN_ISSUES = {
     "delete/hnsw_purge_restart": "KNN-29 Purge of an HNSW node that links parts of the graph makes other rows unreachable",
     "delete/hnsw_purge_bridge_node": "KNN-29 Purge of an HNSW node that links parts of the graph makes other rows unreachable",
     "delete/hnsw_purge_locking_stress": "KNN-27 With HNSW, after purge a KNN query can return wrong rows or too few rows",
-    "delete/hnsw_purge_again_after_restart": "KNN-31 Purge run again after a restart asserts on the custom index entry of a row that reused the slot",
-    "locking/hnsw_pk_update_lock_wait_rollback": "KNN-32 A primary key UPDATE that waits for a lock delete-marks the old row's column store values twice",
     "delete/hnsw_purge_after_rollback_reuse": "KNN-39 Rollback frees the vector of a deleted row whose delete purge has not processed",
-    "locking/hnsw_pk_update_lock_wait_commit":"KNN-32 A primary key UPDATE that waits for a lock delete-marks the old row's column store values twice",
     "rollback/hnsw_crash_before_mapping_insert": "KNN-46 A crash between the custom index insert and its mapping B-tree insert leaves an entry whose value rollback frees",
 }
 LOCK_NOWAIT = ("ER_LOCK_NOWAIT", "ERROR HY000: Statement aborted because "
@@ -2354,26 +2350,17 @@ same rows both ways.""")
 hnsw_install(t)
 
 
-def float_hex(v):
-    # The binary form of an SVECTOR: little-endian float32 elements.
-    import struct
-    return struct.pack(f"<{len(v)}f", *v).hex().upper()
-
-
-bad_params = (
-    (f"X'{float_hex((1, 2, 3))}'",
-     f"Incorrect vsql_vector.SVECTOR(4) value: '0x{float_hex((1, 2, 3))}' for parameter '?'"),
-    ("'not a vector'",
-     "Type 'vsql_vector.SVECTOR(4)' takes its binary form; to give text, use "
-     "SVECTOR::from_string()"))
+bad_params = ("'[1,2,3]'", "'not a vector'")
 for hint in ("IGNORE INDEX (idx_v) ", ""):
     t.sql(f"PREPARE p FROM 'SELECT id FROM t {hint}ORDER BY {HD}(v, ?) LIMIT 3'")
-    t.sql(f"SET @v = X'{float_hex((1, 0, 0, 0))}'")
+    t.sql("SET @v = '[1,0,0,0]'")
     t.sql("EXECUTE p USING @v", rows=near(BASE))
-    for val, msg in bad_params:
+    for val in bad_params:
         t.sql(f"SET @v = {val}")
         t.sql("EXECUTE p USING @v",
-              error=("ER_VILLAGESQL_GENERIC_ERROR", f"ERROR HY000: {msg}"))
+              error=("ER_VILLAGESQL_GENERIC_ERROR",
+                     f"ERROR HY000: Incorrect vsql_vector.SVECTOR(4) value: "
+                     f"{val} for parameter '?'"))
     t.sql("DEALLOCATE PREPARE p")
 hnsw_uninstall(t)
 tests.append(t)

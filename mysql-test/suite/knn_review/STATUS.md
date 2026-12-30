@@ -21,9 +21,10 @@ Review suite for the custom-index work in PRs #1640 to #1656 (/27 to /43;
   Its KNOWN_ISSUES dict decides which tests skip for which issue.
 - Coverage: `COVERAGE.md`, one row per test (what it checks, index, debug,
   restart, known issue). The generator writes it with the tests.
-- The tests named `hnsw_*` need vsql-vector main (eed4503 or later): build
-  it and put `vsql_vector.veb` in the server's veb directory. All the others
-  need only the in-tree test extension.
+- The tests named `hnsw_*` and `svector_*` need vsql-vector: on
+  deb/custom-index/26, Deb's deb/hnsw_index/13 (vsql-vector #127), whose
+  SVECTOR takes text. Build it and put `vsql_vector.veb` in the server's veb
+  directory. All the others need only the in-tree test extension.
 - Run all suites (debug build):
 
       ./mysql-test/mysql-test-run.pl --force --parallel=auto \
@@ -32,7 +33,8 @@ Review suite for the custom-index work in PRs #1640 to #1656 (/27 to /43;
 ## Where it stands
 
 - Fixed on deb/custom-index/26: KNN-20, KNN-35, KNN-36 and KNN-45 (#1871).
-  Their tests no longer skip.
+  With vsql-vector deb/hnsw_index/13 also KNN-31, KNN-32 and KNN-33. Their
+  tests no longer skip.
 - Open and tracked by an issue:
   - KNN-24 → #1398
   - KNN-11 / NYI-4 → #1391; CREATE INDEX over existing rows in #1695
@@ -40,8 +42,7 @@ Review suite for the custom-index work in PRs #1640 to #1656 (/27 to /43;
   - KNN-23 → #1382
   - KNN-30 → fix in #1675
 - Open, not filed, by scope:
-  - Custom index: KNN-10, 31, 39
-  - Column store: KNN-32, 33
+  - Custom index: KNN-10, 39
   - KNN scan: KNN-4, 5, 7, 8, 22
   - HNSW: KNN-34
   - Upstream InnoDB: KNN-40 (debug assertion only; its repro needs a debug
@@ -49,10 +50,8 @@ Review suite for the custom-index work in PRs #1640 to #1656 (/27 to /43;
 - KNN-37 and KNN-38 (a step repeated after a lock wait on the mapping
   B-tree) are fixed by #1782: the mapping B-tree insert takes no locks.
   villagesql/extension/vsql-knn-index-test knn_insert_lock_wait and
-  knn_update_lock_wait check that the statement does not wait. KNN-32 is the
-  same pattern on the clustered index.
-- KNN-31 (purge run again after a restart asserts) is not specific to HNSW:
-  pstress also hit it with vsql_ext_index_test's ext_index.
+  knn_update_lock_wait check that the statement does not wait. KNN-32, the
+  same pattern on the clustered index, is fixed by #1782 too.
 - KNN-39 (rollback frees the vector of a deleted row that purge has not
   processed) breaks the same rule as KNN-31, through rollback instead of a
   restart: a column reference must belong to one mapping B-tree record at a
