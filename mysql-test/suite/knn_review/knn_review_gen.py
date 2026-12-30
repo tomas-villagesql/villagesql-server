@@ -24,7 +24,6 @@ KNOWN_ISSUES = {
     "select_correctness/window_under_knn_limit": "KNN-7 A window under a KNN ORDER BY LIMIT sees only LIMIT rows",
     "select_correctness/hnsw_window_under_knn_limit": "KNN-7 A window under a KNN ORDER BY LIMIT sees only LIMIT rows",
     "select_correctness/hnsw_distinct_under_knn_limit": "KNN-34 With HNSW, DISTINCT under a KNN ORDER BY LIMIT returns too few rows",
-    "select_correctness/hnsw_bad_query_param": "KNN-30 A KNN scan crashes on a prepared statement parameter that is not a valid SVECTOR",
     "select_plan/having": "KNN-8 A HAVING clause stops the KNN scan",
     "locking/phantom_for_update": "KNN-22 A locking KNN read takes no gap locks, so another session can insert a phantom",
     "locking/phantom_for_share": "KNN-22 A locking KNN read takes no gap locks, so another session can insert a phantom",

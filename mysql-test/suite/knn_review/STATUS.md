@@ -33,14 +33,13 @@ Review suite for the custom-index work in PRs #1640 to #1656 (/27 to /43;
 ## Where it stands
 
 - Fixed on deb/custom-index/26: KNN-20, KNN-35, KNN-36 and KNN-45 (#1871).
-  With vsql-vector deb/hnsw_index/13 also KNN-31, KNN-32 and KNN-33. Their
-  tests no longer skip.
+  With vsql-vector deb/hnsw_index/13 also KNN-30 (#1675), KNN-31, KNN-32
+  and KNN-33. Their tests no longer skip.
 - Open and tracked by an issue:
   - KNN-24 → #1398
   - KNN-11 / NYI-4 → #1391; CREATE INDEX over existing rows in #1695
   - KNN-21 → #1392
   - KNN-23 → #1382
-  - KNN-30 → fix in #1675
 - Open, not filed, by scope:
   - Custom index: KNN-10, 39
   - KNN scan: KNN-4, 5, 7, 8, 22

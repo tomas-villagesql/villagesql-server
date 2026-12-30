@@ -137,7 +137,7 @@ whether it restarts the server, and the known issue it skips for.
 | distinct_group_by | KNN ordering with DISTINCT and GROUP BY. | test ext |  |  |  |
 | empty_table | A KNN query on a table with no rows returns nothing, and finds rows inserted later. | test ext |  |  |  |
 | filters | A KNN query with a WHERE clause returns the nearest rows that satisfy it, whatever access the WHERE could use: none, the primary key, or the secondary index on grp. | test ext |  |  |  |
-| hnsw_bad_query_param | A KNN query on an HNSW index (vsql-vector) whose query point is a prepared statement parameter fails with the parameter's error when the value is not a valid SVECTOR(4), as it does with the index ignored. | HNSW |  |  | KNN-30 |
+| hnsw_bad_query_param | A KNN query on an HNSW index (vsql-vector) whose query point is a prepared statement parameter fails with the parameter's error when the value is not a valid SVECTOR(4), as it does with the index ignored. | HNSW |  |  |  |
 | hnsw_distinct_under_knn_limit | DISTINCT under a KNN ORDER BY ... LIMIT with an HNSW index (vsql-vector). | HNSW |  |  | KNN-34 |
 | hnsw_window_under_knn_limit | A window under an outer KNN ORDER BY ... LIMIT with an HNSW index (vsql-vector): window functions are computed over every row before the ORDER BY and LIMIT apply, so COUNT(*) OVER () counts all 8 rows, also with an OFFSET. | HNSW |  |  | KNN-7 |
 | hypergraph | KNN queries under the hypergraph optimizer return the same rows. | test ext |  |  |  |
