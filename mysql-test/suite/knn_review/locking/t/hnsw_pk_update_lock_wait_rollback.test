@@ -5,9 +5,6 @@
 # After the wait InnoDB calls row_upd_clust_rec_by_insert again, and the old
 # row's values in the column store must be delete-marked only once.
 
---let $knn_issue = KNN-32 A primary key UPDATE that waits for a lock delete-marks the old row's column store values twice
---source suite/knn_review/include/known_issue.inc
-
 --source include/count_sessions.inc
 
 INSTALL EXTENSION vsql_vector;

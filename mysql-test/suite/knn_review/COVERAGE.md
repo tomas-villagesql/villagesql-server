@@ -40,7 +40,7 @@ whether it restarts the server, and the known issue it skips for.
 | foreign_key_cascade | Rows of a child table deleted or updated by a foreign key cascade (InnoDB's own row operations, not the SQL layer's) leave KNN results right, and a rolled back cascade restores them. | test ext |  |  |  |
 | hnsw_many_deleted | With an HNSW index (vsql-vector), a KNN query with LIMIT 10 returns the 10 nearest rows also when most rows are deleted and their entries are still in the index. | HNSW | yes |  |  |
 | hnsw_purge_after_rollback_reuse | With an HNSW index (vsql-vector), purge of a deleted row removes that row's mapping B-tree record and leaves a new row's record alone, after an insert that reused the deleted row's record was rolled back. | HNSW | yes |  | KNN-39 |
-| hnsw_purge_again_after_restart | A row of a table with an HNSW index (vsql-vector) is deleted and purged, and a row inserted after it reuses its vector slot. | HNSW | yes | yes | KNN-31 |
+| hnsw_purge_again_after_restart | A row of a table with an HNSW index (vsql-vector) is deleted and purged, and a row inserted after it reuses its vector slot. | HNSW | yes | yes |  |
 | hnsw_purge_bridge_node | With an HNSW index (vsql-vector) on the 8 rows, row 1 links the other rows together: in the graph built for them, 2-4, 3-8 and 5-6 are linked in pairs and 7 only to row 1. | HNSW | yes |  | KNN-29 |
 | hnsw_purge_locking | Deletes and a vector update on a table with an HNSW index (vsql-vector) are committed while purge is stopped (debug build); then purge runs. | HNSW | yes |  | KNN-27 |
 | hnsw_purge_locking_stress | delete/hnsw_purge_locking 50 times on one server, each round with a new table and index, and with a plain KNN read next to the locking reads. | HNSW | yes |  | KNN-27 |
@@ -65,8 +65,8 @@ whether it restarts the server, and the known issue it skips for.
 | hnsw_current_entry_after_change | READ COMMITTED locking KNN reads with an HNSW index (vsql-vector) skip the old entry of a row whose vector was updated and the entry of a deleted row, and find the updated row at its new place, in this session's transaction and after it. | HNSW |  |  | KNN-24 |
 | hnsw_lock_wait_then_delete | A READ COMMITTED locking KNN read with an HNSW index (vsql-vector) waits for the lock on a row another session has deleted; once that session commits, the read returns the nearest rows as they are now. | HNSW |  |  | KNN-24 |
 | hnsw_lock_wait_then_vector_update | A READ COMMITTED locking KNN read with an HNSW index (vsql-vector) waits for the lock on a row another session has moved away from the query point; once that session commits, the read returns the nearest rows as they are now. | HNSW |  |  | KNN-24 |
-| hnsw_pk_update_lock_wait_commit | An UPDATE of the primary key (table with a vsql-vector HNSW index) waits for the lock on the new key, which another session has inserted; that session commits, and the UPDATE fails with a duplicate key and leaves the row as it was. | HNSW |  |  | KNN-32 |
-| hnsw_pk_update_lock_wait_rollback | An UPDATE of the primary key (table with a vsql-vector HNSW index) waits for the lock on the new key, which another session has inserted; that session rolls back, and the UPDATE succeeds. | HNSW |  |  | KNN-32 |
+| hnsw_pk_update_lock_wait_commit | An UPDATE of the primary key (table with a vsql-vector HNSW index) waits for the lock on the new key, which another session has inserted; that session commits, and the UPDATE fails with a duplicate key and leaves the row as it was. | HNSW |  |  |  |
+| hnsw_pk_update_lock_wait_rollback | An UPDATE of the primary key (table with a vsql-vector HNSW index) waits for the lock on the new key, which another session has inserted; that session rolls back, and the UPDATE succeeds. | HNSW |  |  |  |
 | insert_select | INSERT ... SELECT with KNN ordering. | test ext |  |  |  |
 | lock_wait_rc | READ COMMITTED: a row locked by another session makes a locking KNN read wait (reported here by NOWAIT), not skip it; SKIP LOCKED skips it; a plain read does not wait. | test ext |  |  |  |
 | lock_wait_rr | REPEATABLE READ: a row locked by another session makes a locking KNN read wait (reported here by NOWAIT), not skip it; SKIP LOCKED skips it; a plain read does not wait. | test ext |  |  |  |
@@ -158,7 +158,7 @@ whether it restarts the server, and the known issue it skips for.
 | range_read | A custom index advertising RANGE_SCAN serves an ordinary keyed read, not only KNN ORDER BY. | test ext |  |  |  |
 | self_insert_select | INSERT ... SELECT that copies the nearest rows of a table into the same table copies exactly those rows; the copies are found by KNN queries afterwards. | test ext |  |  |  |
 | shapes | KNN ordering inside other query shapes: joins, more ORDER BY keys, DESC, no LIMIT, subqueries, derived tables, HAVING and views. | test ext |  |  |  |
-| svector_read_uncommitted_insert | A READ UNCOMMITTED session reads the SVECTOR values (vsql-vector column storage, no index) of a table while another session inserts rows. | HNSW |  |  | KNN-33 |
+| svector_read_uncommitted_insert | A READ UNCOMMITTED session reads the SVECTOR values (vsql-vector column storage, no index) of a table while another session inserts rows. | HNSW |  |  |  |
 | two_indexes | Two KNN indexes on one column, L2 and cosine. | test ext |  |  |  |
 | union | Two KNN queries with different query points combined with UNION ALL and UNION each return their own nearest rows. | test ext |  |  |  |
 | window | KNN ordering combined with window functions: a distance as the window's sort key, a window over the rows of a KNN derived table, and the nearest row per group. | test ext |  |  |  |
