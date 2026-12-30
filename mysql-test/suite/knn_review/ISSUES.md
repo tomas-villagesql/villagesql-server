@@ -53,7 +53,7 @@ not specific to them. Scope says where an issue is:
 | KNN-27 | With an HNSW index, after purge a KNN query can return wrong rows or too few rows | HNSW | 🟡 known purge behaviour, tuning planned | delete/hnsw_purge_scattered, hnsw_purge_locking, hnsw_purge_locking_stress, hnsw_purge_then_restart |
 | KNN-28 | Rollback at recovery of a prepared transaction that changed an HNSW index fails | Custom index | 🟢 fixed by #1656 | rollback/hnsw_recovery_prepared_rollback, hnsw_recovery_prepared_rollback_insert, hnsw_recovery_prepared_rollback_delete |
 | KNN-29 | Purge of an HNSW node that links parts of the graph makes other rows unreachable | HNSW | 🔴 open (reopened; the restart part is fixed by #1693) | delete/hnsw_purge_restart (fails about 1 run in 20) |
-| KNN-30 | A KNN scan crashes on a prepared statement parameter that is not a valid SVECTOR | KNN scan | 🔴 open, fix in #1675 | select_correctness/hnsw_bad_query_param |
+| KNN-30 | A KNN scan crashes on a prepared statement parameter that is not a valid SVECTOR | KNN scan | 🟢 fixed by #1675 | select_correctness/hnsw_bad_query_param |
 | KNN-31 | Purge run again after a restart asserts on the custom index entry of a row that reused the slot | Custom index | 🟢 fixed by #1781 and #1871 | delete/hnsw_purge_again_after_restart |
 | KNN-32 | A primary key UPDATE that waits for a lock delete-marks the old row's column store values twice | Column store | 🟢 fixed by #1782 (df8f4e5) | locking/hnsw_pk_update_lock_wait_rollback, hnsw_pk_update_lock_wait_commit |
 | KNN-33 | A READ UNCOMMITTED read of a row being inserted fetches its column store value from an unset reference | Column store | 🟢 fixed on deb/custom-index/26 | select_correctness/svector_read_uncommitted_insert |
@@ -854,6 +854,9 @@ still not implemented on /40.
 
 ## KNN-30: A KNN scan crashes on a prepared statement parameter that is not a valid SVECTOR
 
+- Fixed by #1675 (Report error on a bad KNN query point):
+  select_correctness/hnsw_bad_query_param passes with vsql-vector
+  deb/hnsw_index/13.
 - Seen on: tomas/stress-knn-20261125 (main 4de59d0e772 with the /43 stack)
   with vsql-vector deb/hnsw_index/38 (deddb66), debug build. Found by pstress
   (vsql_vector workload).

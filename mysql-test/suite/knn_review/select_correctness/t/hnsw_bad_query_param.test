@@ -3,9 +3,6 @@
 # valid SVECTOR(4), as it does with the index ignored. A valid value gives the
 # same rows both ways.
 
---let $knn_issue = KNN-30 A KNN scan crashes on a prepared statement parameter that is not a valid SVECTOR
---source suite/knn_review/include/known_issue.inc
-
 INSTALL EXTENSION vsql_vector;
 CREATE TABLE t (id INT PRIMARY KEY, grp INT, pay VARCHAR(10), v SVECTOR(4), KEY k_grp (grp));
 CREATE INDEX idx_v ON t (v) USING EXTENDED(vsql_vector.hnsw);
