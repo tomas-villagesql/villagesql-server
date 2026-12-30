@@ -131,8 +131,7 @@ while ($populated < 2)
   ORDER BY vsql_knn_index_test.kvec_l2_ref_distance(v, '[0,0,0,0]') LIMIT 10;
 
   DROP TABLE t;
-  --echo # Expected: 0 entries. Gets 4, in the control too: DROP TABLE does not
-  --echo # call the custom index drop callback (knn_review KNN-20).
+  --echo # Expected: 0 entries
   --disable_query_log
   --eval SELECT vsql_knn_index_test.kvec_entry_count() - $base AS entries
   --enable_query_log

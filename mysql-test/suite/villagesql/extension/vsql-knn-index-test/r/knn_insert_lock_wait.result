@@ -10,8 +10,15 @@ DELETE FROM t WHERE id = 2;
 SAVEPOINT sp;
 INSERT INTO t VALUES (2, '[7,0,0,0]');
 ROLLBACK TO SAVEPOINT sp;
-# The statement waits for con1 on the mapping B-tree
+# con1 holds no lock on the mapping B-tree
+SELECT COUNT(*) AS iv_locks FROM performance_schema.data_locks
+WHERE OBJECT_NAME = 't' AND INDEX_NAME = 'iv';
+iv_locks
+0
+# The statement does not wait for con1
+SET innodb_lock_wait_timeout = 1;
 INSERT INTO t VALUES (11, '[11,0,0,0]');
+SET innodb_lock_wait_timeout = DEFAULT;
 COMMIT;
 # The KNN scan returns each row once
 SELECT id FROM t
@@ -37,8 +44,15 @@ DELETE FROM t WHERE id = 2;
 SAVEPOINT sp;
 INSERT INTO t VALUES (2, '[7,0,0,0]');
 ROLLBACK TO SAVEPOINT sp;
-# The statement waits for con1 on the mapping B-tree
+# con1 holds no lock on the mapping B-tree
+SELECT COUNT(*) AS iv_locks FROM performance_schema.data_locks
+WHERE OBJECT_NAME = 't' AND INDEX_NAME = 'iv';
+iv_locks
+0
+# The statement does not wait for con1
+SET innodb_lock_wait_timeout = 1;
 INSERT INTO t VALUES (11, '[11,0,0,0]');
+SET innodb_lock_wait_timeout = DEFAULT;
 ROLLBACK;
 # The KNN scan returns each row once
 SELECT id FROM t
@@ -66,8 +80,15 @@ DELETE FROM t WHERE id = 2;
 SAVEPOINT sp;
 INSERT INTO t VALUES (2, '[7,0,0,0]');
 ROLLBACK TO SAVEPOINT sp;
-# The statement waits for con1 on the mapping B-tree
+# con1 holds no lock on the mapping B-tree
+SELECT COUNT(*) AS iv_locks FROM performance_schema.data_locks
+WHERE OBJECT_NAME = 't' AND INDEX_NAME = 'iv';
+iv_locks
+0
+# The statement does not wait for con1
+SET innodb_lock_wait_timeout = 1;
 UPDATE t SET v = '[11,0,0,0]' WHERE id = 1;
+SET innodb_lock_wait_timeout = DEFAULT;
 COMMIT;
 # The KNN scan returns each row once
 SELECT id FROM t

@@ -2,9 +2,6 @@
 # whether the insert commits or rolls back (column store, vsql_storage_test).
 # The test of the fix in #1696: it needs the debug point that #1696 adds.
 
---let $knn_issue = KNN-35 Purge of a deleted row removes a new row that reused its primary key
---source suite/knn_review/include/known_issue.inc
-
 --source include/have_debug.inc
 --source include/have_debug_sync.inc
 

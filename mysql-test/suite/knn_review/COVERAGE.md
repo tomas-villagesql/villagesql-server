@@ -14,7 +14,7 @@ whether it restarts the server, and the known issue it skips for.
 | create_index_populated | CREATE INDEX on a table that already has rows indexes them all. | test ext |  |  | NYI-4 |
 | drop_index | After DROP INDEX the same KNN query still answers, sorted. | test ext |  |  |  |
 | drop_index_entries | DROP INDEX releases the entries of the KNN index: the extension's entry count returns to what it was before the index was built. | test ext |  |  |  |
-| drop_table_entries | DROP TABLE releases the entries of the table's KNN index, including entries of deleted and updated rows not purged yet: the extension's entry count is the same before CREATE TABLE and after DROP TABLE. | test ext |  |  | KNN-20 |
+| drop_table_entries | DROP TABLE releases the entries of the table's KNN index, including entries of deleted and updated rows not purged yet: the extension's entry count is the same before CREATE TABLE and after DROP TABLE. | test ext |  |  |  |
 | failed_build_ref_rollback | Rollback of an insert and of a delete leaves alone a REF_LOOKUP custom index whose CREATE INDEX failed while another connection had the table open. | test ext | yes |  |  |
 | instant_ddl | ALTER TABLE operations that do not rebuild the table (instant ADD and DROP COLUMN, RENAME COLUMN, an in-place secondary index) leave the KNN index working, also for rows written after them. | test ext |  |  |  |
 | primary_key_change | Changing the primary key of a table with a custom index is refused, and the index keeps working. | test ext |  |  | NYI-4 |
@@ -23,7 +23,7 @@ whether it restarts the server, and the known issue it skips for.
 | rename_table | After RENAME TABLE the KNN index is complete and usable under the new name, and again after renaming back. | test ext |  |  |  |
 | table_rebuild | Table rebuilds keep the KNN index complete and usable. | test ext |  |  | NYI-4 |
 | temporary_table | A KNN index on a temporary table either works like on a base table or is refused when it is created; it never returns wrong rows. | test ext |  |  |  |
-| truncate_entries | TRUNCATE TABLE releases the entries of the KNN index: the extension's entry count afterwards counts only rows inserted after it. | test ext |  |  | KNN-20 |
+| truncate_entries | TRUNCATE TABLE releases the entries of the KNN index: the extension's entry count afterwards counts only rows inserted after it. | test ext |  |  |  |
 | truncate_table | After TRUNCATE TABLE a KNN query returns nothing, and finds rows inserted later. | test ext |  |  |  |
 
 ## delete
@@ -49,9 +49,9 @@ whether it restarts the server, and the known issue it skips for.
 | hnsw_purge_then_restart | delete/hnsw_purge_restart with purge before the restart instead of after it. | HNSW | yes | yes | KNN-27 |
 | hnsw_stale_link | With an HNSW index (vsql-vector), no link in the graph points at a node slot or a vector slot that purge has freed, or that a later insert has reused for another node. | HNSW | yes |  |  |
 | multi_table_delete | A multi-table DELETE removes the rows it matched from KNN results. | test ext |  |  |  |
-| purge_again_after_restart | A row of a table with a custom index (vsql_knn_index_test kvec_l2) is deleted and purged, and a row inserted after it reuses its column store page. | test ext | yes | yes | KNN-45 |
+| purge_again_after_restart | A row of a table with a custom index (vsql_knn_index_test kvec_l2) is deleted and purged, and a row inserted after it reuses its column store page. | test ext | yes | yes |  |
 | purge_entries | After a committed DELETE or vector UPDATE is purged, the index holds one entry per row again: purge removes the entries of deleted rows and the old entries of updated vectors. | test ext |  |  |  |
-| purge_reuse_primary_key | Purge of a deleted row must not touch a new row with the same primary key, whether the insert commits or rolls back (column store, vsql_storage_test). | test ext | yes |  | KNN-35 |
+| purge_reuse_primary_key | Purge of a deleted row must not touch a new row with the same primary key, whether the insert commits or rolls back (column store, vsql_storage_test). | test ext | yes |  |  |
 | purge_same_vector | Purge removes only the entries it should when a row is back at a vector it had before: a vector moved away and back, and a row deleted and inserted again with the same key and vector, each in separate transactions. | test ext |  |  |  |
 
 ## locking
@@ -82,7 +82,7 @@ whether it restarts the server, and the known issue it skips for.
 | pk_update_lock_wait_commit | An UPDATE of the primary key waits for the lock on the new key, which another session has inserted; that session commits, and the UPDATE fails with a duplicate key and leaves the row as it was. | test ext |  |  |  |
 | pk_update_lock_wait_rollback | An UPDATE of the primary key waits for the lock on the new key, which another session has inserted; that session rolls back, and the UPDATE succeeds. | test ext |  |  |  |
 | read_committed | READ COMMITTED locking KNN reads (FOR SHARE, FOR UPDATE) return the nearest rows, the same as a plain read and as a locking read with the index ignored. | test ext |  |  |  |
-| read_uncommitted | A READ UNCOMMITTED KNN read sees another session's uncommitted changes, as the same query with the index ignored does: a delete, a primary key change, an insert and a vector update, each rolled back afterwards. | test ext |  |  | KNN-36 |
+| read_uncommitted | A READ UNCOMMITTED KNN read sees another session's uncommitted changes, as the same query with the index ignored does: a delete, a primary key change, an insert and a vector update, each rolled back afterwards. | test ext |  |  |  |
 | repeatable_read | REPEATABLE READ locking KNN reads (FOR SHARE, FOR UPDATE) return the nearest rows. | test ext |  |  |  |
 | serializable | SERIALIZABLE reads, plain and locking, return the nearest rows. | test ext |  |  |  |
 | skip_locked_nowait | A locking KNN read with SKIP LOCKED returns the nearest rows that are not locked by another transaction; with NOWAIT it fails at once on a locked one. | test ext |  |  |  |

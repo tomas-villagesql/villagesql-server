@@ -31,28 +31,26 @@ Review suite for the custom-index work in PRs #1640 to #1656 (/27 to /43;
 
 ## Where it stands
 
+- Fixed on deb/custom-index/26: KNN-20, KNN-35, KNN-36 and KNN-45 (#1871).
+  Their tests no longer skip.
 - Open and tracked by an issue:
   - KNN-24 → #1398
   - KNN-11 / NYI-4 → #1391; CREATE INDEX over existing rows in #1695
   - KNN-21 → #1392
   - KNN-23 → #1382
   - KNN-30 → fix in #1675
-  - KNN-35 → fix in #1696 (purge removes a new row that reused the
-    primary key; column store, also on main)
-  - KNN-36 → #1697 (Adam, with the vsql-cube R-tree index)
 - Open, not filed, by scope:
-  - Custom index: KNN-10, 20, 31, 37, 38, 39
+  - Custom index: KNN-10, 31, 39
   - Column store: KNN-32, 33
   - KNN scan: KNN-4, 5, 7, 8, 22
   - HNSW: KNN-34
   - Upstream InnoDB: KNN-40 (debug assertion only; its repro needs a debug
     sync point in trx0trx.cc that only tomas/stress-knn-20261125 has)
-- KNN-37 (an insert that waits for a lock on the mapping B-tree adds the
-  entry twice) and KNN-38 (an UPDATE that waits for that lock delete-marks
-  the old entry twice) have their repros outside this suite:
+- KNN-37 and KNN-38 (a step repeated after a lock wait on the mapping
+  B-tree) are fixed by #1782: the mapping B-tree insert takes no locks.
   villagesql/extension/vsql-knn-index-test knn_insert_lock_wait and
-  knn_update_lock_wait, on tomas/stress-knn-20261125. KNN-38 is the same
-  pattern as KNN-32: a step InnoDB repeats after a lock wait.
+  knn_update_lock_wait check that the statement does not wait. KNN-32 is the
+  same pattern on the clustered index.
 - KNN-31 (purge run again after a restart asserts) is not specific to HNSW:
   pstress also hit it with vsql_ext_index_test's ext_index.
 - KNN-39 (rollback frees the vector of a deleted row that purge has not

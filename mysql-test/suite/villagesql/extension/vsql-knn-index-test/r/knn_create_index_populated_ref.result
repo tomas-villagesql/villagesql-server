@@ -113,10 +113,9 @@ id
 2
 4
 DROP TABLE t;
-# Expected: 0 entries. Gets 4, in the control too: DROP TABLE does not
-# call the custom index drop callback (knn_review KNN-20).
+# Expected: 0 entries
 entries
-4
+0
 #
 # Index created on the populated table.
 #
@@ -231,10 +230,9 @@ id
 2
 4
 DROP TABLE t;
-# Expected: 0 entries. Gets 4, in the control too: DROP TABLE does not
-# call the custom index drop callback (knn_review KNN-20).
+# Expected: 0 entries
 entries
-4
+0
 #
 # NULL rows with an index type without REF_LOOKUP.
 #
