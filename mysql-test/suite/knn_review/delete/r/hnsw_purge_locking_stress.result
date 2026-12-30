@@ -1,6 +1,6 @@
 INSTALL EXTENSION vsql_vector;
 # Round 1
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -11,12 +11,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -28,7 +28,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 2
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -39,12 +39,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -56,7 +56,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 3
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -67,12 +67,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -84,7 +84,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 4
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -95,12 +95,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -112,7 +112,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -123,12 +123,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -140,7 +140,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 6
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -151,12 +151,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -168,7 +168,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 7
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -179,12 +179,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -196,7 +196,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 8
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -207,12 +207,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -224,7 +224,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 9
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -235,12 +235,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -252,7 +252,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 10
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -263,12 +263,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -280,7 +280,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 11
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -291,12 +291,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -308,7 +308,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 12
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -319,12 +319,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -336,7 +336,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 13
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -347,12 +347,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -364,7 +364,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 14
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -375,12 +375,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -392,7 +392,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 15
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -403,12 +403,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -420,7 +420,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 16
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -431,12 +431,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -448,7 +448,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 17
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -459,12 +459,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -476,7 +476,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 18
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -487,12 +487,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -504,7 +504,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 19
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -515,12 +515,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -532,7 +532,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 20
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -543,12 +543,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -560,7 +560,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 21
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -571,12 +571,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -588,7 +588,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 22
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -599,12 +599,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -616,7 +616,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 23
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -627,12 +627,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -644,7 +644,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 24
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -655,12 +655,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -672,7 +672,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 25
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -683,12 +683,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -700,7 +700,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 26
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -711,12 +711,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -728,7 +728,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 27
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -739,12 +739,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -756,7 +756,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 28
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -767,12 +767,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -784,7 +784,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 29
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -795,12 +795,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -812,7 +812,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 30
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -823,12 +823,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -840,7 +840,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 31
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -851,12 +851,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -868,7 +868,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 32
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -879,12 +879,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -896,7 +896,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 33
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -907,12 +907,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -924,7 +924,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 34
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -935,12 +935,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -952,7 +952,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 35
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -963,12 +963,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -980,7 +980,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 36
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -991,12 +991,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1008,7 +1008,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 37
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1019,12 +1019,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1036,7 +1036,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 38
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1047,12 +1047,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1064,7 +1064,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 39
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1075,12 +1075,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1092,7 +1092,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 40
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1103,12 +1103,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1120,7 +1120,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 41
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1131,12 +1131,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1148,7 +1148,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 42
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1159,12 +1159,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1176,7 +1176,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 43
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1187,12 +1187,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1204,7 +1204,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 44
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1215,12 +1215,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1232,7 +1232,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 45
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1243,12 +1243,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1260,7 +1260,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 46
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1271,12 +1271,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1288,7 +1288,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 47
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1299,12 +1299,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1316,7 +1316,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 48
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1327,12 +1327,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1344,7 +1344,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 49
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1355,12 +1355,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2
@@ -1372,7 +1372,7 @@ id
 COMMIT;
 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 # Round 50
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7;
 id
 9
 2
@@ -1383,12 +1383,12 @@ id
 1
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 START TRANSACTION;
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 3 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 3 FOR UPDATE;
 id
 9
 2
 5
-SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, '[1,0,0,0]') LIMIT 7 FOR UPDATE;
+SELECT id FROM t ORDER BY vsql_vector.l2_distance(v, SVECTOR::from_string('[1,0,0,0]')) LIMIT 7 FOR UPDATE;
 id
 9
 2

@@ -53,6 +53,18 @@ KNOWN_ISSUES = {
 LOCK_NOWAIT = ("ER_LOCK_NOWAIT", "ERROR HY000: Statement aborted because "
                "lock(s) could not be acquired immediately and NOWAIT is set.")
 
+# A text vector literal not already given to from_string().
+TEXT_VECTOR = re.compile(r"(?<!from_string\()('\[[^']*\]')")
+
+
+def store_text_vectors(stmt):
+    """SVECTOR takes its binary form, so a statement gives a text vector
+    through SVECTOR::from_string(). Comments, expected errors and user
+    variables (a test's text parameter) keep the text form."""
+    if re.match(r"\s*(#|--echo|ERROR|Warning|SET @)", stmt):
+        return stmt
+    return TEXT_VECTOR.sub(r"SVECTOR::from_string(\1)", stmt)
+
 
 class T:
     def __init__(self, suite, name, header):
@@ -61,6 +73,9 @@ class T:
         self.t = [f"# {l}" if l else "#" for l in header.strip("\n").split("\n")]
         self.t.append("")
         self.r = []
+        # Set once the test installs vsql_vector, whose SVECTOR takes text
+        # only through from_string().
+        self.svector = False
 
     def blank(self):
         self.t.append("")
@@ -74,6 +89,10 @@ class T:
 
     def sql(self, stmt, rows=None, header="id", error=None, sorted_=False,
             warnings=None, echo=True):
+        if stmt == "INSTALL EXTENSION vsql_vector":
+            self.svector = True
+        if self.svector:
+            stmt = store_text_vectors(stmt)
         if error:
             self.t.append(f"--error {error[0]}")
         if sorted_:
@@ -92,6 +111,9 @@ class T:
             self.r += sorted(rows) if sorted_ else rows
 
     def raw(self, test_lines, result_lines=()):
+        if self.svector:
+            test_lines = [store_text_vectors(l) for l in test_lines]
+            result_lines = [store_text_vectors(l) for l in result_lines]
         self.t += test_lines
         self.r += list(result_lines)
 
@@ -115,6 +137,8 @@ class T:
                   f"--source {INC}/require_function.inc"])
 
     def plan(self, query, knn, ran, errno=0):
+        if self.svector:
+            query = store_text_vectors(query)
         self.t += [f"--let $knn_query = {query}",
                    f"--source {INC}/plan_check.inc"]
         self.r += [f"# {query}", "plan_uses_knn\tknn_scan_ran\tquery_errno",
@@ -1528,8 +1552,8 @@ t.sql("INSERT INTO t VALUES (1, 1, 'a', '[1,0,0,0]'), (2, 1, 'b', '[0,1,0,0]'), 
       "(7, 1, 'g', '[0,0,0,3]'), (8, 2, 'h', '[1,0,1.2,0]')")
 knn(t, rows=near(BASE))
 t.sql("CREATE INDEX idx_v ON t (v) USING EXTENDED(vsql_knn_index_test.kvec_l2)",
-      error=("ER_VILLAGESQL_GENERIC_ERROR", "ERROR HY000: InnoDB: Indexing for types with "
-             "column storage is supported only with custom index."))
+      error=("ER_VILLAGESQL_GENERIC_ERROR", "ERROR HY000: Custom index: Indexing for types "
+             "with column store is supported only with custom index."))
 knn(t, rows=near(BASE))
 t.sql("DROP TEMPORARY TABLE t")
 t.uninstall(drop=None)
@@ -2333,15 +2357,28 @@ statement parameter fails with the parameter's error when the value is not a
 valid SVECTOR(4), as it does with the index ignored. A valid value gives the
 same rows both ways.""")
 hnsw_install(t)
+
+
+def float_hex(v):
+    # The binary form of an SVECTOR: little-endian float32 elements.
+    import struct
+    return struct.pack(f"<{len(v)}f", *v).hex().upper()
+
+
+bad_params = (
+    (f"X'{float_hex((1, 2, 3))}'",
+     f"Incorrect vsql_vector.SVECTOR(4) value: '0x{float_hex((1, 2, 3))}' for parameter '?'"),
+    ("'not a vector'",
+     "Type 'vsql_vector.SVECTOR(4)' takes its binary form; to give text, use "
+     "SVECTOR::from_string()"))
 for hint in ("IGNORE INDEX (idx_v) ", ""):
     t.sql(f"PREPARE p FROM 'SELECT id FROM t {hint}ORDER BY {HD}(v, ?) LIMIT 3'")
-    t.sql("SET @v = '[1,0,0,0]'")
+    t.sql(f"SET @v = X'{float_hex((1, 0, 0, 0))}'")
     t.sql("EXECUTE p USING @v", rows=near(BASE))
-    for val in ("[1,2,3]", "not a vector"):
-        t.sql(f"SET @v = '{val}'")
+    for val, msg in bad_params:
+        t.sql(f"SET @v = {val}")
         t.sql("EXECUTE p USING @v",
-              error=("ER_VILLAGESQL_GENERIC_ERROR",
-                     f"ERROR HY000: Incorrect vsql_vector.SVECTOR(4) value: '{val}' for parameter '?'"))
+              error=("ER_VILLAGESQL_GENERIC_ERROR", f"ERROR HY000: {msg}"))
     t.sql("DEALLOCATE PREPARE p")
 hnsw_uninstall(t)
 tests.append(t)
