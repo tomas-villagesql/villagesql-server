@@ -1,15 +1,15 @@
-# An insert into a custom index that waits for a lock on its mapping B-tree
-# must add the row to the extension's index once, for an INSERT and for an
-# UPDATE of the indexed column.
+# An insert into a custom index must not wait for a lock on its mapping
+# B-tree, and must add the row to the extension's index once, for an INSERT
+# and for an UPDATE of the indexed column.
 #
 # The server inserts the entry into the extension's index, then into the
-# mapping B-tree. When the mapping B-tree insert waits for a lock, the insert
-# of the index entry runs again after the wait.
+# mapping B-tree. If the mapping B-tree insert waited for a lock, the insert
+# of the index entry would run again after the wait. The mapping B-tree insert
+# takes no locks, and a partial rollback leaves no lock on it.
 #
-# The lock: con1 deletes row 2, inserts it again and rolls back to a savepoint
-# before the insert. The rollback removes the mapping B-tree entry of the
-# insert, and its lock passes to the next record, the supremum. An insert of a
-# new value goes into the same gap and waits for con1.
+# con1 deletes row 2, inserts it again and rolls back to a savepoint before
+# the insert. The statement inserts a new value next to the rolled back one.
+# It runs with a lock wait timeout of 1 second, so a wait fails the test.
 
 INSTALL EXTENSION vsql_knn_index_test;
 
@@ -37,23 +37,21 @@ while ($case < 3) {
   INSERT INTO t VALUES (2, '[7,0,0,0]');
   ROLLBACK TO SAVEPOINT sp;
 
-  --echo # The statement waits for con1 on the mapping B-tree
+  --echo # con1 holds no lock on the mapping B-tree
+  SELECT COUNT(*) AS iv_locks FROM performance_schema.data_locks
+    WHERE OBJECT_NAME = 't' AND INDEX_NAME = 'iv';
+
+  --echo # The statement does not wait for con1
   --connection default
-  --send_eval $stmt
+  SET innodb_lock_wait_timeout = 1;
+  --eval $stmt
+  SET innodb_lock_wait_timeout = DEFAULT;
 
   --connection con1
-  let $wait_condition = SELECT COUNT(*) = 1
-    FROM performance_schema.data_lock_waits w
-    JOIN performance_schema.data_locks l
-      ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
-    WHERE l.OBJECT_NAME = 't' AND l.INDEX_NAME = 'iv';
-  --source include/wait_condition.inc
   --eval $end
   --disconnect con1
 
   --connection default
-  --reap
-
   --echo # The KNN scan returns each row once
   SELECT id FROM t
     ORDER BY vsql_knn_index_test.kvec_l2_distance(v, '[0,0,0,0]') LIMIT 10;

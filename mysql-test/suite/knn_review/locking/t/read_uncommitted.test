@@ -2,9 +2,6 @@
 # same query with the index ignored does: a delete, a primary key change, an
 # insert and a vector update, each rolled back afterwards.
 
---let $knn_issue = KNN-36 A KNN scan at READ UNCOMMITTED does not see uncommitted changes
---source suite/knn_review/include/known_issue.inc
-
 --source include/count_sessions.inc
 
 INSTALL EXTENSION vsql_knn_index_test;

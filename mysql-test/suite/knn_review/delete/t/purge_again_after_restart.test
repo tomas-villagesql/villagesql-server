@@ -5,9 +5,6 @@
 # B-tree record alone: the restarted server keeps running, and the new row
 # keeps its vector.
 
---let $knn_issue = KNN-45 Purge run again after a restart asserts on the mapping B-tree record of a row that reused the column reference
---source suite/knn_review/include/known_issue.inc
-
 --source include/have_debug.inc
 
 SET GLOBAL innodb_monitor_enable = 'purge_del_mark_records';

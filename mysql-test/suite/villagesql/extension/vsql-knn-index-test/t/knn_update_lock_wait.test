@@ -1,17 +1,16 @@
-# An UPDATE of the indexed column that waits for a lock on the mapping B-tree
-# must delete-mark the old custom index entry once.
+# An UPDATE of the indexed column must not wait for a lock on the mapping
+# B-tree, and must delete-mark the old custom index entry once.
 #
-# The UPDATE delete-marks the old entry, then inserts the new one. When the
-# insert into the mapping B-tree waits for a lock, InnoDB runs the update of
-# the index again after the wait. The old mapping B-tree record is then
-# already delete-marked and is not marked again; the custom index entry must
-# not be either. kvec_repeat_mark_count() counts the delete marks of an entry
-# that the same transaction had already marked.
+# The UPDATE delete-marks the old entry, then inserts the new one. If the
+# insert into the mapping B-tree waited for a lock, InnoDB would run the
+# update of the index again after the wait and could mark the old entry
+# twice. kvec_repeat_mark_count() counts the delete marks of an entry that
+# the same transaction had already marked. The mapping B-tree insert takes no
+# locks, and a partial rollback leaves no lock on it.
 #
-# The lock: con1 deletes row 2, inserts it again and rolls back to a savepoint
-# before the insert. The rollback removes the mapping B-tree entry of the
-# insert, and its lock passes to the next record, the supremum. The new value
-# of the UPDATE goes into the same gap and waits for con1.
+# con1 deletes row 2, inserts it again and rolls back to a savepoint before
+# the insert. The UPDATE runs with a lock wait timeout of 1 second, so a wait
+# fails the test.
 #
 # kvec_l2 marks the entry before the mapping B-tree search, kvec_l2_ref
 # (REF_LOOKUP) after it, with the entry reference from the record.
@@ -42,24 +41,22 @@ while ($case < 2) {
   INSERT INTO t VALUES (2, '[7,0,0,0]');
   ROLLBACK TO SAVEPOINT sp;
 
-  --echo # The UPDATE waits for con1 on the mapping B-tree
+  --echo # con1 holds no lock on the mapping B-tree
+  SELECT COUNT(*) AS iv_locks FROM performance_schema.data_locks
+    WHERE OBJECT_NAME = 't' AND INDEX_NAME = 'iv';
+
+  --echo # The UPDATE does not wait for con1
   --connection default
   SET @base = vsql_knn_index_test.kvec_repeat_mark_count();
-  --send UPDATE t SET v = '[11,0,0,0]' WHERE id = 1
+  SET innodb_lock_wait_timeout = 1;
+  UPDATE t SET v = '[11,0,0,0]' WHERE id = 1;
+  SET innodb_lock_wait_timeout = DEFAULT;
 
   --connection con1
-  let $wait_condition = SELECT COUNT(*) = 1
-    FROM performance_schema.data_lock_waits w
-    JOIN performance_schema.data_locks l
-      ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
-    WHERE l.OBJECT_NAME = 't' AND l.INDEX_NAME = 'iv';
-  --source include/wait_condition.inc
   COMMIT;
   --disconnect con1
 
   --connection default
-  --reap
-
   --echo # The old entry was delete-marked once
   SELECT vsql_knn_index_test.kvec_repeat_mark_count() - @base AS repeat_marks;
 

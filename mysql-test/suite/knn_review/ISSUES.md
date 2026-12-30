@@ -43,7 +43,7 @@ not specific to them. Scope says where an issue is:
 | KNN-17 | UPDATE of a column-store column in an intrinsic temporary table crashes (write_trx_id of trx 0) | Column store | 🟢 fixed | villagesql/extension/vsql-storage-test/storage_intrinsic_table (not skipped) |
 | KNN-18 | INSERT of a vsql-vector SVECTOR into an intrinsic temporary table crashes (write_trx_id of trx 0) | Column store | 🟢 fixed | villagesql/extension/vsql-storage-test/storage_intrinsic_table (not skipped) |
 | KNN-19 | A column store created in the temporary tablespace gets a root page with stale bytes (vsql-vector asserts) | Column store | 🟢 fixed | villagesql/extension/vsql-storage-test/storage_intrinsic_table, storage_temp_table (not skipped) |
-| KNN-20 | DROP TABLE and TRUNCATE TABLE do not call the custom index drop callback (file-per-table) | Custom index | 🔴 open | ddl/drop_table_entries, ddl/truncate_entries |
+| KNN-20 | DROP TABLE and TRUNCATE TABLE do not call the custom index drop callback (file-per-table) | Custom index | 🟢 fixed on deb/custom-index/26 | ddl/drop_table_entries, ddl/truncate_entries |
 | KNN-21 | CREATE INDEX ... USING EXTENDED on a temporary table is refused with a misleading message | Custom index | 🔴 open, #1392 | ddl/temporary_table (records the current message) |
 | KNN-22 | A REPEATABLE READ locking KNN read takes no gap locks, so another session can insert a phantom | KNN scan | 🔴 open | locking/phantom_for_update, locking/phantom_for_share |
 | KNN-23 | EXPLAIN of a KNN-ordered DELETE or UPDATE shows a plain index scan | KNN scan | 🔴 open, #1382 | select_plan/dml_explain |
@@ -58,16 +58,16 @@ not specific to them. Scope says where an issue is:
 | KNN-32 | A primary key UPDATE that waits for a lock delete-marks the old row's column store values twice | Column store | 🔴 open | locking/hnsw_pk_update_lock_wait_rollback, hnsw_pk_update_lock_wait_commit |
 | KNN-33 | A READ UNCOMMITTED read of a row being inserted fetches its column store value from an unset reference | Column store | 🔴 open | select_correctness/svector_read_uncommitted_insert |
 | KNN-34 | With an HNSW index, DISTINCT under a KNN ORDER BY ... LIMIT returns too few rows | HNSW | 🔴 open | select_correctness/hnsw_distinct_under_knn_limit |
-| KNN-35 | Purge of a deleted row removes a new row that reused its primary key | Column store | 🔴 open, fix in #1696 | delete/purge_reuse_primary_key (the test of #1696) |
-| KNN-36 | A KNN scan at READ UNCOMMITTED does not see uncommitted changes | KNN scan | 🔴 open, #1697 | locking/read_uncommitted |
-| KNN-37 | An insert that waits for a lock on the mapping B-tree adds the entry to the custom index twice | Custom index | 🔴 open | (villagesql/extension/vsql-knn-index-test knn_insert_lock_wait, on tomas/stress-knn-20261125) |
-| KNN-38 | An UPDATE of the indexed column that waits for a lock delete-marks the old custom index entry twice | Custom index | 🔴 open | (villagesql/extension/vsql-knn-index-test knn_update_lock_wait, on tomas/stress-knn-20261125) |
+| KNN-35 | Purge of a deleted row removes a new row that reused its primary key | Column store | 🟢 fixed on deb/custom-index/26 | delete/purge_reuse_primary_key (the test of #1696) |
+| KNN-36 | A KNN scan at READ UNCOMMITTED does not see uncommitted changes | KNN scan | 🟢 fixed on deb/custom-index/26 | locking/read_uncommitted |
+| KNN-37 | An insert that waits for a lock on the mapping B-tree adds the entry to the custom index twice | Custom index | 🟢 fixed by #1782 (df8f4e5) | villagesql/extension/vsql-knn-index-test knn_insert_lock_wait |
+| KNN-38 | An UPDATE of the indexed column that waits for a lock delete-marks the old custom index entry twice | Custom index | 🟢 fixed by #1782 (df8f4e5) | villagesql/extension/vsql-knn-index-test knn_update_lock_wait |
 | KNN-39 | Rollback frees the vector of a deleted row whose delete purge has not processed | Custom index | 🔴 open | delete/hnsw_purge_after_rollback_reuse (needs a debug point from tomas/stress-knn-20261125) |
 | KNN-40 | A locking read of a record delete-marked by a committing transaction asserts in row_vers_find_matching (debug only) | Upstream InnoDB | 🔴 open | (villagesql/extension/vsql-knn-index-test innodb_commit_missing_history, on tomas/knn40-repro) |
 | KNN-41 | Recovery cannot roll back an insert killed before its column store write (row0undo.cc:437) | Custom index | 🔴 open | (villagesql/extension/vsql-knn-index-test knn_recovery_rollback_empty_ref, on tomas/knn-review-on-deb23-main) |
 | KNN-42 | A READ UNCOMMITTED scan into the record buffer asserts on a row whose column store value is not written yet | Column store | 🔴 open | (villagesql/extension/vsql-knn-index-test knn_read_uncommitted_record_buffer, on tomas/knn-review-on-deb23-main) |
 | KNN-44 | An insert that reuses a delete-marked record never frees the old column store value | Column store | 🔴 open, fix on tomas/knn-review-on-deb23-main | (villagesql/extension/vsql-storage-test storage_reuse_old_value, on tomas/knn-review-on-deb23-main) |
-| KNN-45 | Purge run again after a restart asserts on the mapping B-tree record of a row that reused the column reference (index without an entry reference) | Custom index | 🔴 open, fix on tomas/knn-review-on-deb23-main | (delete/purge_again_after_restart, on tomas/knn-review-on-deb23-main) |
+| KNN-45 | Purge run again after a restart asserts on the mapping B-tree record of a row that reused the column reference (index without an entry reference) | Custom index | 🟢 fixed by #1871 | (delete/purge_again_after_restart, on tomas/knn-review-on-deb23-main) |
 | KNN-46 | A crash between the custom index insert and its mapping B-tree insert leaves an entry whose value rollback frees | Custom index | 🔴 open | (rollback/hnsw_crash_before_mapping_insert, with the debug point villagesql_crash_after_custom_index_insert, on tomas/knn-review-on-deb23-main) |
 
 ## Not implemented yet
@@ -555,6 +555,8 @@ still not implemented on /40.
 
 ## KNN-20: DROP TABLE and TRUNCATE TABLE do not call the custom index drop callback (file-per-table)
 
+- Fixed on deb/custom-index/26 (aa1f7909b90): ddl/drop_table_entries and
+  ddl/truncate_entries pass.
 - Seen on: tomas/knn-review-stack-40 (deb/custom-index/40 25df4f5).
 - Repro: with the extension's entry count (kvec_entry_count) as the measure,
   create the 8-row table (+8), DROP TABLE t: still +8. With a committed
@@ -1046,6 +1048,8 @@ still not implemented on /40.
 
 ## KNN-35: Purge of a deleted row removes a new row that reused its primary key
 
+- Fixed on deb/custom-index/26 (aa1f7909b90): delete/purge_reuse_primary_key
+  passes.
 - Seen on: tomas/stress-knn-20261125 (main with the /43 stack), debug build,
   test extension. Found by pstress (vsql_cidx workload, ci.k1): 2 crashes in
   113 trials. Asserts `row0ins.cc:273 !cursor->index->is_committed()` on an
@@ -1105,6 +1109,8 @@ still not implemented on /40.
 
 ## KNN-36: A KNN scan at READ UNCOMMITTED does not see uncommitted changes
 
+- Fixed on deb/custom-index/26 (aa1f7909b90): locking/read_uncommitted
+  passes.
 - Seen on: tomas/knn-review-stack-main (main 589e7e43088), debug build, and
   tomas/stress-knn-20261125, with the test extension's kvec_l2 index. Found
   while checking a vsql_reuse pstress finding.
@@ -1138,6 +1144,10 @@ still not implemented on /40.
 
 ## KNN-37: An insert that waits for a lock on the mapping B-tree adds the entry to the custom index twice
 
+- Fixed by #1782 (Custom Index: Skip mapping tree locks): the mapping B-tree
+  insert takes no locks, so it cannot wait, and a partial rollback leaves no
+  lock on the mapping B-tree. knn_insert_lock_wait now checks that the
+  statement does not wait and that each row is in the index once.
 - Seen on: tomas/stress-knn-20261125 (main with the /43 stack), debug build,
   test extension kvec_l2. Found by the vsql_reuse pstress workload: its
   check found a KNN scan returning a row 2 or 3 times in 3 of 22 trials
@@ -1179,6 +1189,11 @@ still not implemented on /40.
 
 ## KNN-38: An UPDATE of the indexed column that waits for a lock delete-marks the old custom index entry twice
 
+- Fixed by #1782 (Custom Index: Skip mapping tree locks): the mapping B-tree
+  insert cannot wait, and an UPDATE retried after a lock wait on the clustered
+  index does not delete-mark the column store values again.
+  knn_update_lock_wait now checks that the UPDATE does not wait and marks the
+  old entry once.
 - Seen on: tomas/stress-knn-20261125 (main with the /43 stack), by code
   reading while fixing KNN-37.
 - Cause: row_upd_sec_index_entry (row0upd.cc) delete-marks the old entry and
@@ -1387,6 +1402,10 @@ still not implemented on /40.
 
 ## KNN-45: Purge run again after a restart asserts on the mapping B-tree record of a row that reused the column reference (index without an entry reference)
 
+- Fixed by #1871 (Custom Index: Fix purge and reuse bugs), which does the
+  mapping B-tree lookup for every index with a mapping B-tree and reads the
+  entry reference only when the index has one: delete/purge_again_after_restart
+  passes.
 - Seen on: tomas/knn-review-on-deb23-main (with #1781's fix), debug and
   release builds, vsql_knn_index_test kvec_l2 index (HAS_ROW_REF, no
   REF_LOOKUP). Found by pstress (reuse workload, kill -9 restarts) on ru.r3
