@@ -28,13 +28,13 @@ not specific to them. Scope says where an issue is:
 | KNN-2 | UPDATE of the primary key crashes: old index entry built with a new column reference | Custom index | 🟢 fixed by the DML PRs #1640 to #1647 | update/pk_update |
 | KNN-3 | A KNN scan that stops early never ends its extension cursor | KNN scan | 🟢 fixed by #1650 | select_correctness/cursor_leak |
 | KNN-4 | A KNN scan skips NULL vectors the plain query fails on (result depends on the plan) | KNN scan | 🔴 open | select_correctness/null_vectors_knn_scan |
-| KNN-5 | A profile can bind more than one ORDER function; a KNN scan then ranks by the first, not the query's | KNN scan | 🔴 open | select_correctness/order_function |
+| KNN-5 | A profile can bind more than one ORDER function; a KNN scan then ranks by the first, not the query's | KNN scan | 🟢 fixed by #1709 | select_correctness/order_function |
 | KNN-6 | A RANGE_SCAN custom index rejects an equality read with ER 3219 (end range) | Custom index | 🟡 avoided by #1649: no range read is planned; range reads still unsupported | select_correctness/range_read |
 | KNN-7 | A window function under a KNN ORDER BY ... LIMIT sees only LIMIT rows (wrong result) | KNN scan | 🔴 open | select_correctness/window_under_knn_limit, hnsw_window_under_knn_limit |
 | KNN-8 | A HAVING clause stops the KNN scan (plan only, rows correct) | KNN scan | 🔴 open | select_plan/having |
 | KNN-9 | Unlocking a row rejected by WHERE in a READ COMMITTED locking KNN read crashes | KNN scan | 🟢 fixed by #1646 | locking/unlock_row |
 | KNN-10 | CHECK TABLE reports a custom index corrupt (0 entries) and marks it corrupted | Custom index | 🔴 open | ddl/check_table |
-| KNN-11 | Building a custom index from existing rows crashes (custom_column.cc old_index != nullptr) | Custom index | 🟡 moved to NYI-4, #1391 | ddl/create_index_populated, ddl/recreate_index, ddl/table_rebuild, ddl/primary_key_change |
+| KNN-11 | Building a custom index from existing rows crashes (custom_column.cc old_index != nullptr) | Custom index | 🟢 fixed by #1775 (NYI-4) | ddl/create_index_populated, ddl/recreate_index, ddl/table_rebuild, ddl/primary_key_change |
 | KNN-12 | After RENAME TABLE a KNN query fails (index_init() called for a KNN scan) | KNN scan | 🟢 fixed by #1544 (main #1541) | ddl/rename_table, ddl/alter_rename_table, ddl/rename_drop_uninstall |
 | KNN-13 | Entries invisible to the reader use up the KNN LIMIT (too few rows) | KNN scan | 🟢 fixed by #1646 | rollback/other_session_insert, rollback/snapshot_insert |
 | KNN-14 | An MVCC_VISIBILITY index shows a row committed after the reader's snapshot (phantom) | Custom index | ⚪ obsolete | (tests removed) |
@@ -83,7 +83,7 @@ still not implemented on /40.
 | NYI-1 | DELETE, including the index-entry removal when an INSERT is rolled back | delete/* (5), rollback/rollback_insert, rollback_delete, other_session_delete, snapshot_delete |
 | NYI-2 | UPDATE of the indexed vector | update/vector_update, rollback/rollback_vector_update, other_session_vector_update |
 | NYI-3 | UPDATE of the primary key (see KNN-2 for the crash it gave) | update/pk_update, rollback/rollback_pk_update |
-| NYI-4 | Building a custom index over existing rows (CREATE INDEX on a populated table, table rebuild). Still not implemented on /40: Deb's own knn_create_index_populated is disabled (4c3da82). See KNN-11 for the crash. Tracked by #1391 | ddl/create_index_populated, ddl/recreate_index, ddl/table_rebuild, ddl/primary_key_change |
+| NYI-4 | Building a custom index over existing rows (CREATE INDEX on a populated table, table rebuild). Implemented by #1775 (Custom Index: Inplace Index build); the tests run on main. See KNN-11 for the crash before it. Tracked by #1391 | ddl/create_index_populated, ddl/recreate_index, ddl/table_rebuild, ddl/primary_key_change |
 
 ## KNN-1: Locking KNN read at REPEATABLE READ fails with ER 3219 (range lock)
 
@@ -164,6 +164,11 @@ still not implemented on /40.
 
 ## KNN-5: A profile can bind more than one ORDER function; a KNN scan then ranks by the first, not the query's
 
+- Fixed by #1709 (Rank a KNN scan by the ORDER BY function the query uses):
+  the scan gets the function the query ordered by, so
+  select_correctness/order_function returns the cosine order. The profile
+  still binds two ORDER functions; the fix did not take the one-binding rule
+  below.
 - Still seen on deb/custom-index/40 (25df4f5): same result.
 - Seen on: deb/custom-index/26 (0094de4), with 528c6ad.
 - Repro: kvec_multi index (profile kvec_profile_multi binds kvec_l2_distance
@@ -322,6 +327,9 @@ still not implemented on /40.
 
 ## KNN-11: Building a custom index from existing rows crashes (custom_column.cc old_index != nullptr)
 
+- Fixed by #1775 (Custom Index: Inplace Index build): CREATE INDEX on a
+  populated table, a table rebuild and a primary key change build the index
+  over the existing rows; the four ddl tests run on main.
 - Tracked by villagesql-server#1391 (InnoDB: Support DDL CREATE INDEX
   INPLACE).
 - Moved to NYI-4: building an index over existing rows is not implemented

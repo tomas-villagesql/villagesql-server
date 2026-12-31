@@ -35,14 +35,15 @@ Review suite for the custom-index work in PRs #1640 to #1656 (/27 to /43;
 - Fixed on deb/custom-index/26: KNN-20, KNN-35, KNN-36 and KNN-45 (#1871).
   With vsql-vector deb/hnsw_index/13 also KNN-30 (#1675), KNN-31, KNN-32
   and KNN-33. Their tests no longer skip.
+- Fixed on main: KNN-5 (#1709), and KNN-11 / NYI-4 (#1775): an index is built
+  over existing rows, and a primary key change rebuilds it.
 - Open and tracked by an issue:
   - KNN-24 → #1398
-  - KNN-11 / NYI-4 → #1391; CREATE INDEX over existing rows in #1695
   - KNN-21 → #1392
   - KNN-23 → #1382
 - Open, not filed, by scope:
   - Custom index: KNN-10, 39
-  - KNN scan: KNN-4, 5, 7, 8, 22
+  - KNN scan: KNN-4, 7, 8, 22
   - HNSW: KNN-34
   - Upstream InnoDB: KNN-40 (debug assertion only; its repro needs a debug
     sync point in trx0trx.cc that only tomas/stress-knn-20261125 has)
@@ -106,8 +107,8 @@ index corrupt (KNN-10), so the question is whether a bad index can be dropped:
   blocks the DROP.
 - Index marked corrupted. CHECK TABLE marks it (KNN-10), then restart: is it
   still marked, do KNN queries fail (ER 1712) or fall back to a scan, and does
-  DROP INDEX work and remove the victionary rows and the extension's storage.
-  Recreating it needs NYI-4.
+  DROP INDEX work and remove the victionary rows and the extension's storage,
+  and can it be created again.
 - Index with unreachable entries (KNN-29). Purge after a
   restart, then DROP INDEX and DROP TABLE and restart: no orphaned storage, no
   errors at startup.

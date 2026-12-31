@@ -15,12 +15,7 @@ ALL8 = ["1", "4", "8", "2", "5", "3", "6", "7"]
 # KNN_REVIEW_ALL=1 in the environment.
 KNOWN_ISSUES = {
     "ddl/check_table": "KNN-10 CHECK TABLE reports a custom index corrupt and marks it so",
-    "ddl/create_index_populated": "NYI-4 Building a custom index over existing rows is not implemented yet",
-    "ddl/recreate_index": "NYI-4 Building a custom index over existing rows is not implemented yet",
-    "ddl/table_rebuild": "NYI-4 Building a custom index over existing rows is not implemented yet",
-    "ddl/primary_key_change": "NYI-4 Building a custom index over existing rows is not implemented yet",
     "select_correctness/null_vectors_knn_scan": "KNN-4 A KNN scan skips NULL vectors the plain query fails on",
-    "select_correctness/order_function": "KNN-5 A KNN scan ranks by the first ORDER function of the profile",
     "select_correctness/window_under_knn_limit": "KNN-7 A window under a KNN ORDER BY LIMIT sees only LIMIT rows",
     "select_correctness/hnsw_window_under_knn_limit": "KNN-7 A window under a KNN ORDER BY LIMIT sees only LIMIT rows",
     "select_correctness/hnsw_distinct_under_knn_limit": "KNN-34 With HNSW, DISTINCT under a KNN ORDER BY LIMIT returns too few rows",
@@ -1066,16 +1061,19 @@ t.uninstall()
 tests.append(t)
 
 t = T("ddl", "primary_key_change", """
-Changing the primary key of a table with a custom index is refused, and the
-index keeps working.""")
+Changing the primary key of a table with a custom index rebuilds the index:
+KNN queries return the same rows, and rows inserted and deleted afterwards
+are found through the new primary key.""")
 t.install(table=False)
 t.sql("CREATE TABLE pk (id INT PRIMARY KEY, k INT NOT NULL, v KVECTOR)")
 t.sql("CREATE INDEX idx_v ON pk (v) USING EXTENDED(vsql_knn_index_test.kvec_l2)")
 t.sql("INSERT INTO pk VALUES (1, 30, '[1,0,0,0]'), (2, 20, '[0,1,0,0]'), (3, 10, '[2,0,0,0]')")
-t.sql("ALTER TABLE pk DROP PRIMARY KEY, ADD PRIMARY KEY (k)",
-      error=("ER_VILLAGESQL_GENERIC_ERROR",
-             "ERROR HY000: VillageSQL: Changing the primary key of a table with a USING EXTENDED index is not supported"))
+t.sql("ALTER TABLE pk DROP PRIMARY KEY, ADD PRIMARY KEY (k)")
 knn(t, table="pk", rows=["1", "3", "2"])
+t.sql("INSERT INTO pk VALUES (4, 5, '[1.5,0,0,0]')")
+knn(t, 4, table="pk", rows=["1", "4", "3", "2"])
+t.sql("DELETE FROM pk WHERE k = 10")
+knn(t, 4, table="pk", rows=["1", "4", "2"])
 t.uninstall("pk")
 tests.append(t)
 

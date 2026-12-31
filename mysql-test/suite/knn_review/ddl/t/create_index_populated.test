@@ -1,8 +1,5 @@
 # CREATE INDEX on a table that already has rows indexes them all.
 
---let $knn_issue = NYI-4 Building a custom index over existing rows is not implemented yet
---source suite/knn_review/include/known_issue.inc
-
 INSTALL EXTENSION vsql_knn_index_test;
 CREATE TABLE p (id INT PRIMARY KEY, v KVECTOR);
 INSERT INTO p VALUES (1, '[1,0,0,0]'), (2, '[0,1,0,0]'), (3, '[2,0,0,0]');

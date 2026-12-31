@@ -2,9 +2,6 @@
 # binds two: kvec_l2_distance and kvec_cos_distance.
 # From [1,0,0,0]: L2 order is 2 4 3 1, cosine order is 4 1 2 3.
 
---let $knn_issue = KNN-5 A KNN scan ranks by the first ORDER function of the profile
---source suite/knn_review/include/known_issue.inc
-
 INSTALL EXTENSION vsql_knn_index_test;
 --let $knn_index_type = kvec_multi
 --let $knn_profile = kvec_profile_multi
